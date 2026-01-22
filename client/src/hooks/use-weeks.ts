@@ -13,7 +13,20 @@ export function useWeeks() {
 
   const activeWeek = weeks.find((w) => w.active);
 
-  const startWeek = (data: Omit<InsertWeek, "startDate" | "active">) => {
+  const saveDailyLog = (weekId: number, log: { date: string; goal: string; status: string; blocker: string }) => {
+    const updatedWeeks = weeks.map(w => {
+      if (w.id === weekId) {
+        const logs = JSON.parse(w.dailyLogs || "[]") as any[];
+        const filteredLogs = logs.filter(l => l.date !== log.date);
+        return { ...w, dailyLogs: JSON.stringify([...filteredLogs, log]) };
+      }
+      return w;
+    });
+    setWeeks(updatedWeeks);
+    localStorage.setItem("weeks", JSON.stringify(updatedWeeks));
+  };
+
+  const startWeek = (data: Omit<InsertWeek, "startDate" | "active" | "dailyLogs">) => {
     // Get current Monday
     const today = new Date();
     const day = today.getDay(); // 0 (Sun) to 6 (Sat)
@@ -26,6 +39,7 @@ export function useWeeks() {
       ...data,
       startDate,
       active: true,
+      dailyLogs: "[]",
     };
 
     const updatedWeeks = [...weeks.map(w => ({ ...w, active: false })), newWeek];
@@ -33,5 +47,5 @@ export function useWeeks() {
     localStorage.setItem("weeks", JSON.stringify(updatedWeeks));
   };
 
-  return { activeWeek, startWeek };
+  return { activeWeek, startWeek, saveDailyLog };
 }

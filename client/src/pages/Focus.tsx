@@ -8,11 +8,29 @@ import { clsx } from "clsx";
 
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
-  const { activeWeek, startWeek } = useWeeks();
+  const { activeWeek, startWeek, saveDailyLog } = useWeeks();
   const [input, setInput] = useState("");
   const [mainGoal, setMainGoal] = useState("");
   const [secGoal1, setSecGoal1] = useState("");
   const [secGoal2, setSecGoal2] = useState("");
+
+  const todayDate = new Date().toISOString().split("T")[0];
+  const existingLog = JSON.parse(activeWeek?.dailyLogs || "[]").find((l: any) => l.date === todayDate);
+
+  const [dailyGoal, setDailyGoal] = useState(existingLog?.goal || "");
+  const [dailyStatus, setDailyStatus] = useState(existingLog?.status || "");
+  const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
+
+  const handleSaveDaily = () => {
+    if (activeWeek && dailyGoal.trim()) {
+      saveDailyLog(activeWeek.id, {
+        date: todayDate,
+        goal: dailyGoal.trim(),
+        status: dailyStatus,
+        blocker: dailyBlocker
+      });
+    }
+  };
 
   const handleStartWeek = (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,6 +44,7 @@ export default function Focus() {
   };
 
   if (!activeWeek) {
+    // ... same as before
     return (
       <Layout title="Фокус">
         <div className="max-w-md mx-auto pt-8">
@@ -86,38 +105,91 @@ export default function Focus() {
 
   return (
     <Layout title="Фокус">
+      <div className="mb-8">
+        <h1 className="text-3xl font-display font-bold">Сегодня</h1>
+        <p className="text-muted-foreground uppercase tracking-widest text-xs mt-1">
+          {new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+        </p>
+      </div>
+
       <div className="mb-10 p-6 glass-panel rounded-2xl border-primary/20 bg-primary/5">
-        <div className="space-y-4">
+        <div className="space-y-6">
           <div>
             <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
             <h2 className="text-2xl font-display font-bold leading-tight">{activeWeek.mainGoal}</h2>
           </div>
-          {(activeWeek.secondaryGoal1 || activeWeek.secondaryGoal2) && (
-            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2 border-t border-white/5">
-              {activeWeek.secondaryGoal1 && (
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary/40" />
-                  <span className="text-sm">{activeWeek.secondaryGoal1}</span>
-                </div>
-              )}
-              {activeWeek.secondaryGoal2 && (
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary/40" />
-                  <span className="text-sm">{activeWeek.secondaryGoal2}</span>
-                </div>
-              )}
+          
+          <div className="space-y-6 pt-6 border-t border-white/5">
+            <div>
+              <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Что сегодня главное?</label>
+              <input
+                value={dailyGoal}
+                onChange={(e) => setDailyGoal(e.target.value)}
+                placeholder="Главная задача дня..."
+                className="input-minimal text-lg"
+              />
             </div>
-          )}
+
+            <div className="grid grid-cols-2 gap-8">
+              <div className="space-y-3">
+                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] block">Статус</label>
+                <div className="flex flex-col gap-2">
+                  {['сделал', 'частично', 'не сделал'].map((status) => (
+                    <button
+                      key={status}
+                      onClick={() => setDailyStatus(status)}
+                      className={clsx(
+                        "text-left px-3 py-1.5 rounded-lg text-sm transition-colors",
+                        dailyStatus === status ? "bg-primary text-black" : "bg-white/5 text-muted-foreground hover:bg-white/10"
+                      )}
+                    >
+                      {status}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] block">Мешало</label>
+                <div className="flex flex-col gap-2">
+                  {['усталость', 'прокрастинация', 'чужие задачи', 'ничего'].map((blocker) => (
+                    <button
+                      key={blocker}
+                      onClick={() => setDailyBlocker(blocker)}
+                      className={clsx(
+                        "text-left px-3 py-1.5 rounded-lg text-sm transition-colors",
+                        dailyBlocker === blocker ? "bg-primary text-black" : "bg-white/5 text-muted-foreground hover:bg-white/10"
+                      )}
+                    >
+                      {blocker}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleSaveDaily}
+              disabled={!dailyGoal.trim()}
+              className="w-full btn-primary py-2 text-sm font-bold uppercase tracking-widest"
+            >
+              Сохранить
+            </button>
+          </div>
         </div>
+      </div>
+      
+      {/* Rest of the tasks section */}
+      <div className="mb-4">
+        <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
       </div>
 
       <form onSubmit={handleSubmit} className="mb-8 relative">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Новая задача..."
+          placeholder="Добавить задачу..."
           className="input-minimal pr-12"
-          autoFocus
         />
         <button
           type="submit"
@@ -136,7 +208,7 @@ export default function Focus() {
               animate={{ opacity: 1 }}
               className="text-center text-muted-foreground py-10"
             >
-              <p>Нет задач на сегодня</p>
+              <p>Список пуст</p>
             </motion.div>
           )}
 
@@ -152,7 +224,7 @@ export default function Focus() {
           {hasCompleted && (
             <div className="pt-4 border-t border-white/5">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
                   Завершено ({completedTasks.length})
                 </h3>
                 <button 

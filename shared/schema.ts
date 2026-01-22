@@ -27,6 +27,7 @@ export const weeks = pgTable("weeks", {
   secondaryGoal2: text("secondaryGoal2"),
   startDate: text("startDate").notNull(), // YYYY-MM-DD (current Monday)
   active: boolean("active").default(true).notNull(),
+  dailyLogs: text("dailyLogs").default("[]").notNull(), // JSON string: {date, goal, status, blocker}[]
 });
 
 export const insertTaskSchema = createInsertSchema(tasks).omit({ id: true });
