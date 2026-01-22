@@ -1,4 +1,4 @@
-import { pgTable, text, serial, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -20,9 +20,19 @@ export const summaries = pgTable("summaries", {
   date: text("date").notNull(), // YYYY-MM-DD
 });
 
+export const weeks = pgTable("weeks", {
+  id: serial("id").primaryKey(),
+  mainGoal: text("mainGoal").notNull(),
+  secondaryGoal1: text("secondaryGoal1"),
+  secondaryGoal2: text("secondaryGoal2"),
+  startDate: text("startDate").notNull(), // YYYY-MM-DD (current Monday)
+  active: boolean("active").default(true).notNull(),
+});
+
 export const insertTaskSchema = createInsertSchema(tasks).omit({ id: true });
 export const insertExerciseSchema = createInsertSchema(exercises).omit({ id: true });
 export const insertSummarySchema = createInsertSchema(summaries).omit({ id: true });
+export const insertWeekSchema = createInsertSchema(weeks).omit({ id: true });
 
 export type Task = typeof tasks.$inferSelect;
 export type InsertTask = z.infer<typeof insertTaskSchema>;
@@ -32,3 +42,6 @@ export type InsertExercise = z.infer<typeof insertExerciseSchema>;
 
 export type Summary = typeof summaries.$inferSelect;
 export type InsertSummary = z.infer<typeof insertSummarySchema>;
+
+export type Week = typeof weeks.$inferSelect;
+export type InsertWeek = z.infer<typeof insertWeekSchema>;

@@ -1,13 +1,76 @@
 import { useState } from "react";
 import { useTasks } from "@/hooks/use-tasks";
+import { useWeeks } from "@/hooks/use-weeks";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus } from "lucide-react";
+import { Check, X, Plus, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
+  const { activeWeek, startWeek } = useWeeks();
   const [input, setInput] = useState("");
+  const [mainGoal, setMainGoal] = useState("");
+  const [secGoal1, setSecGoal1] = useState("");
+  const [secGoal2, setSecGoal2] = useState("");
+
+  const handleStartWeek = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mainGoal.trim()) {
+      startWeek({
+        mainGoal: mainGoal.trim(),
+        secondaryGoal1: secGoal1.trim() || undefined,
+        secondaryGoal2: secGoal2.trim() || undefined,
+      });
+    }
+  };
+
+  if (!activeWeek) {
+    return (
+      <Layout title="Фокус">
+        <div className="max-w-md mx-auto pt-8">
+          <h1 className="text-4xl font-display font-bold mb-8 text-center">Соберём неделю</h1>
+          <form onSubmit={handleStartWeek} className="space-y-6">
+            <div>
+              <label className="text-sm font-medium text-muted-foreground uppercase tracking-widest block mb-2">Главная цель</label>
+              <input
+                required
+                value={mainGoal}
+                onChange={(e) => setMainGoal(e.target.value)}
+                placeholder="Что важнее всего?"
+                className="input-minimal text-2xl"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-muted-foreground uppercase tracking-widest block mb-2">Вторая цель</label>
+              <input
+                value={secGoal1}
+                onChange={(e) => setSecGoal1(e.target.value)}
+                placeholder="Дополнительно"
+                className="input-minimal text-xl"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-muted-foreground uppercase tracking-widest block mb-2">Третья цель</label>
+              <input
+                value={secGoal2}
+                onChange={(e) => setSecGoal2(e.target.value)}
+                placeholder="Дополнительно"
+                className="input-minimal text-xl"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!mainGoal.trim()}
+              className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-8"
+            >
+              Начать неделю <ArrowRight className="w-6 h-6" />
+            </button>
+          </form>
+        </div>
+      </Layout>
+    );
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,6 +86,31 @@ export default function Focus() {
 
   return (
     <Layout title="Фокус">
+      <div className="mb-10 p-6 glass-panel rounded-2xl border-primary/20 bg-primary/5">
+        <div className="space-y-4">
+          <div>
+            <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
+            <h2 className="text-2xl font-display font-bold leading-tight">{activeWeek.mainGoal}</h2>
+          </div>
+          {(activeWeek.secondaryGoal1 || activeWeek.secondaryGoal2) && (
+            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-2 border-t border-white/5">
+              {activeWeek.secondaryGoal1 && (
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary/40" />
+                  <span className="text-sm">{activeWeek.secondaryGoal1}</span>
+                </div>
+              )}
+              {activeWeek.secondaryGoal2 && (
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary/40" />
+                  <span className="text-sm">{activeWeek.secondaryGoal2}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} className="mb-8 relative">
         <input
           value={input}
@@ -40,7 +128,7 @@ export default function Focus() {
         </button>
       </form>
 
-      <div className="space-y-6">
+      <div className="space-y-6 pb-20">
         <AnimatePresence initial={false} mode="popLayout">
           {activeTasks.length === 0 && completedTasks.length === 0 && (
             <motion.div
@@ -91,7 +179,7 @@ export default function Focus() {
   );
 }
 
-function TaskItem({ 
+const TaskItem = motion(function TaskItem({ 
   task, 
   onToggle, 
   onDelete 
@@ -99,13 +187,10 @@ function TaskItem({
   task: { id: number; title: string; completed: boolean };
   onToggle: () => void;
   onDelete: () => void;
-}) {
+}, ref: React.ForwardedRef<HTMLDivElement>) {
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
+    <div
+      ref={ref}
       className="group flex items-start gap-4 py-2"
     >
       <button
@@ -133,6 +218,6 @@ function TaskItem({
       >
         <X className="w-5 h-5" />
       </button>
-    </motion.div>
+    </div>
   );
-}
+});
