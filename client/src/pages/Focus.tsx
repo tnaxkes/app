@@ -103,6 +103,9 @@ export default function Focus() {
   const completedTasks = tasks.filter(t => t.completed);
   const hasCompleted = completedTasks.length > 0;
 
+  const logs = JSON.parse(activeWeek.dailyLogs || "[]") as any[];
+  const checkInCount = logs.length;
+
   return (
     <Layout title="Фокус">
       <div className="mb-8">
@@ -114,9 +117,33 @@ export default function Focus() {
 
       <div className="mb-10 p-6 glass-panel rounded-2xl border-primary/20 bg-primary/5">
         <div className="space-y-6">
-          <div>
-            <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
-            <h2 className="text-2xl font-display font-bold leading-tight">{activeWeek.mainGoal}</h2>
+          <div className="flex justify-between items-start gap-4">
+            <div className="flex-1">
+              <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
+              <h2 className="text-2xl font-display font-bold leading-tight">{activeWeek.mainGoal}</h2>
+              {(activeWeek.secondaryGoal1 || activeWeek.secondaryGoal2) && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3">
+                  {activeWeek.secondaryGoal1 && (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <div className="w-1 h-1 rounded-full bg-primary/40" />
+                      <span>{activeWeek.secondaryGoal1}</span>
+                    </div>
+                  )}
+                  {activeWeek.secondaryGoal2 && (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <div className="w-1 h-1 rounded-full bg-primary/40" />
+                      <span>{activeWeek.secondaryGoal2}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] block mb-1">Прогресс</span>
+              <div className="text-2xl font-display font-bold text-primary">
+                {checkInCount} <span className="text-muted-foreground/40 text-lg">/ 7</span>
+              </div>
+            </div>
           </div>
           
           <div className="space-y-6 pt-6 border-t border-white/5">
