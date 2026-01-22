@@ -47,5 +47,16 @@ export function useWeeks() {
     localStorage.setItem("weeks", JSON.stringify(updatedWeeks));
   };
 
-  return { activeWeek, startWeek, saveDailyLog };
+  const finishWeek = (weekId: number, data: { isMainGoalCompleted: boolean, meaningful: string }) => {
+    const updatedWeeks = weeks.map(w => {
+      if (w.id === weekId) {
+        return { ...w, ...data, active: false };
+      }
+      return w;
+    });
+    setWeeks(updatedWeeks);
+    localStorage.setItem("weeks", JSON.stringify(updatedWeeks));
+  };
+
+  return { activeWeek, startWeek, saveDailyLog, finishWeek };
 }
