@@ -7,13 +7,54 @@ import { clsx } from "clsx";
 
 export default function Sport() {
   const { workouts, createWorkout } = useWorkouts();
-  const [isAdding, setIsAdding] = useState(false);
+  const [activeTab, setActiveTab] = useState<"history" | "adding" | "progress">("history");
   const [exercises, setExercises] = useState<{ name: string; sets: string; reps: string; weight: string }[]>([]);
   const [newName, setNewName] = useState("");
   const [newSets, setNewSets] = useState("");
   const [newReps, setNewReps] = useState("");
   const [newWeight, setNewWeight] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [selectedEx, setSelectedEx] = useState<string>("");
+
+  const allExerciseNames = Array.from(new Set(
+    workouts.flatMap(w => {
+      try {
+        const exList = JSON.parse(w.exercises) as any[];
+        return exList.map(e => e.name);
+      } catch { return []; }
+    })
+  )).sort();
+
+  const getProgressData = (exName: string) => {
+    if (!exName) return null;
+    
+    const workoutData = workouts
+      .map(w => ({ ...w, exList: JSON.parse(w.exercises) as any[] }))
+      .filter(w => w.exList.some(e => e.name === exName))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    if (workoutData.length === 0) return null;
+
+    const lastWorkout = workoutData[0];
+    const lastEx = lastWorkout.exList.find(e => e.name === exName);
+    const lastWeightStr = lastEx?.details.split('@')[1] || "0";
+    const lastWeight = parseFloat(lastWeightStr.replace('кг', '').trim());
+
+    const fourWeeksAgo = new Date();
+    fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
+    
+    const oldWorkouts = workoutData.filter(w => new Date(w.date) <= fourWeeksAgo);
+    let oldWeight = null;
+    if (oldWorkouts.length > 0) {
+      const oldEx = oldWorkouts[0].exList.find(e => e.name === exName);
+      const oldWeightStr = oldEx?.details.split('@')[1] || "0";
+      oldWeight = parseFloat(oldWeightStr.replace('кг', '').trim());
+    }
+
+    return { lastWeight, oldWeight };
+  };
+
+  const progress = getProgressData(selectedEx);
 
   const handleAddExercise = () => {
     if (newName.trim()) {
@@ -38,7 +79,7 @@ export default function Sport() {
       }));
       createWorkout(exerciseData, date);
       setExercises([]);
-      setIsAdding(false);
+      setActiveTab("history");
     }
   };
 
@@ -46,19 +87,27 @@ export default function Sport() {
     <Layout title="Спорт">
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-3xl font-display font-bold">Тренировки</h1>
-        {!isAdding && (
-          <button
-            onClick={() => setIsAdding(true)}
-            className="btn-primary px-4 py-2 text-sm flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            Добавить
-          </button>
+        {activeTab === "history" && (
+          <div className="flex gap-2">
+            <button
+              onClick={() => setActiveTab("progress")}
+              className="bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl text-sm font-medium transition-colors"
+            >
+              Прогресс
+            </button>
+            <button
+              onClick={() => setActiveTab("adding")}
+              className="btn-primary px-4 py-2 text-sm flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              Добавить
+            </button>
+          </div>
         )}
       </div>
 
       <AnimatePresence mode="wait">
-        {isAdding ? (
+        {activeTab === "adding" ? (
           <motion.div
             key="adding"
             initial={{ opacity: 0, y: 10 }}
@@ -68,7 +117,7 @@ export default function Sport() {
           >
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-display font-bold">Добавить тренировку</h2>
-              <button onClick={() => setIsAdding(false)} className="text-muted-foreground hover:text-foreground">
+              <button onClick={() => setActiveTab("history")} className="text-muted-foreground hover:text-foreground">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -151,6 +200,70 @@ export default function Sport() {
                 </button>
               </div>
             )}
+          </motion.div>
+        ) : activeTab === "progress" ? (
+          <motion.div
+            key="progress"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="space-y-8"
+          >
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-display font-bold">Прогресс</h2>
+              <button onClick={() => setActiveTab("history")} className="text-muted-foreground hover:text-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-6">
+              <select
+                value={selectedEx}
+                onChange={(e) => setSelectedEx(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-lg"
+              >
+                <option value="">Выберите упражнение</option>
+                {allExerciseNames.map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+
+              {progress ? (
+                <div className="space-y-6 p-6 glass-panel rounded-2xl border-white/5">
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground uppercase tracking-widest text-xs font-bold">Последний вес</span>
+                    <span className="text-2xl font-display font-bold">{progress.lastWeight} кг</span>
+                  </div>
+                  
+                  {progress.oldWeight !== null && (
+                    <>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground uppercase tracking-widest text-xs font-bold">4 недели назад</span>
+                        <span className="text-2xl font-display font-bold">{progress.oldWeight} кг</span>
+                      </div>
+
+                      <div className="pt-6 border-t border-white/5 flex justify-between items-center">
+                        <span className="text-muted-foreground uppercase tracking-widest text-xs font-bold">Разница</span>
+                        <span className={clsx(
+                          "text-2xl font-display font-bold",
+                          progress.lastWeight - progress.oldWeight >= 0 ? "text-primary" : "text-destructive"
+                        )}>
+                          {progress.lastWeight - progress.oldWeight > 0 ? "+" : ""}{progress.lastWeight - progress.oldWeight} кг
+                        </span>
+                      </div>
+                    </>
+                  )}
+
+                  {progress.oldWeight === null && (
+                    <p className="text-center text-muted-foreground text-sm pt-4 italic">
+                      Недостаточно данных за прошлые 4 недели
+                    </p>
+                  )}
+                </div>
+              ) : selectedEx && (
+                <p className="text-center text-muted-foreground py-10">Нет данных для отображения</p>
+              )}
+            </div>
           </motion.div>
         ) : (
           <motion.div
