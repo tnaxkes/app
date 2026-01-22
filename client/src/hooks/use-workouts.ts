@@ -1,0 +1,27 @@
+import { useState, useEffect } from "react";
+import { type Workout, type InsertWorkout } from "@shared/schema";
+
+export function useWorkouts() {
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+
+  useEffect(() => {
+    const stored = localStorage.getItem("workouts");
+    if (stored) {
+      setWorkouts(JSON.parse(stored));
+    }
+  }, []);
+
+  const createWorkout = (exercises: { name: string; details: string }[]) => {
+    const newWorkout: Workout = {
+      id: Date.now(),
+      date: new Date().toISOString().split("T")[0],
+      exercises: JSON.stringify(exercises),
+    };
+    const updated = [newWorkout, ...workouts];
+    setWorkouts(updated);
+    localStorage.setItem("workouts", JSON.stringify(updated));
+    return newWorkout;
+  };
+
+  return { workouts, createWorkout };
+}

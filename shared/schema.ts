@@ -42,7 +42,13 @@ export type Exercise = typeof exercises.$inferSelect;
 export type InsertExercise = z.infer<typeof insertExerciseSchema>;
 
 export type Summary = typeof summaries.$inferSelect;
-export type InsertSummary = z.infer<typeof insertSummarySchema>;
+export const workouts = pgTable("workouts", {
+  id: serial("id").primaryKey(),
+  date: text("date").notNull(), // YYYY-MM-DD
+  exercises: text("exercises").default("[]").notNull(), // JSON string: {name, details}[]
+});
 
-export type Week = typeof weeks.$inferSelect;
+export const insertWorkoutSchema = createInsertSchema(workouts).omit({ id: true });
+export type Workout = typeof workouts.$inferSelect;
+export type InsertWorkout = z.infer<typeof insertWorkoutSchema>;
 export type InsertWeek = z.infer<typeof insertWeekSchema>;
