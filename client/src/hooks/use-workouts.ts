@@ -11,10 +11,10 @@ export function useWorkouts() {
     }
   }, []);
 
-  const createWorkout = (exercises: { name: string; details: string }[]) => {
+  const createWorkout = (exercises: { name: string; details: string }[], date?: string) => {
     const newWorkout: Workout = {
       id: Date.now(),
-      date: new Date().toISOString().split("T")[0],
+      date: date || new Date().toISOString().split("T")[0],
       exercises: JSON.stringify(exercises),
     };
     const updated = [newWorkout, ...workouts];

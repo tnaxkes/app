@@ -8,21 +8,35 @@ import { clsx } from "clsx";
 export default function Sport() {
   const { workouts, createWorkout } = useWorkouts();
   const [isAdding, setIsAdding] = useState(false);
-  const [exercises, setExercises] = useState<{ name: string; details: string }[]>([]);
+  const [exercises, setExercises] = useState<{ name: string; sets: string; reps: string; weight: string }[]>([]);
   const [newName, setNewName] = useState("");
-  const [newDetails, setNewDetails] = useState("");
+  const [newSets, setNewSets] = useState("");
+  const [newReps, setNewReps] = useState("");
+  const [newWeight, setNewWeight] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
 
   const handleAddExercise = () => {
-    if (newName.trim() && newDetails.trim()) {
-      setExercises([...exercises, { name: newName.trim(), details: newDetails.trim() }]);
+    if (newName.trim()) {
+      setExercises([...exercises, { 
+        name: newName.trim(), 
+        sets: newSets || "0", 
+        reps: newReps || "0", 
+        weight: newWeight || "0" 
+      }]);
       setNewName("");
-      setNewDetails("");
+      setNewSets("");
+      setNewReps("");
+      setNewWeight("");
     }
   };
 
   const handleSaveWorkout = () => {
     if (exercises.length > 0) {
-      createWorkout(exercises);
+      const exerciseData = exercises.map(ex => ({
+        name: ex.name,
+        details: `${ex.sets} x ${ex.reps} @ ${ex.weight}кг`
+      }));
+      createWorkout(exerciseData, date);
       setExercises([]);
       setIsAdding(false);
     }
@@ -53,42 +67,79 @@ export default function Sport() {
             className="space-y-6 glass-panel p-6 rounded-2xl border-primary/20 mb-8"
           >
             <div className="flex justify-between items-center">
-              <h2 className="text-xl font-display font-bold">Новая тренировка</h2>
+              <h2 className="text-xl font-display font-bold">Добавить тренировку</h2>
               <button onClick={() => setIsAdding(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-4">
+            <div className="space-y-6">
+              <div>
+                <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Дата</label>
                 <input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Упражнение"
-                  className="input-minimal"
-                />
-                <input
-                  value={newDetails}
-                  onChange={(e) => setNewDetails(e.target.value)}
-                  placeholder="Детали (3х10, 80кг)"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
                   className="input-minimal"
                 />
               </div>
-              <button
-                onClick={handleAddExercise}
-                disabled={!newName.trim() || !newDetails.trim()}
-                className="w-full py-2 border border-white/10 rounded-xl text-sm hover:bg-white/5 transition-colors disabled:opacity-50"
-              >
-                Добавить упражнение
-              </button>
+
+              <div className="space-y-4 p-4 bg-white/5 rounded-xl border border-white/5">
+                <h3 className="text-sm font-bold uppercase tracking-widest">Упражнение</h3>
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Название упражнения"
+                  className="input-minimal"
+                />
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1">Подходы</label>
+                    <input
+                      type="number"
+                      value={newSets}
+                      onChange={(e) => setNewSets(e.target.value)}
+                      placeholder="0"
+                      className="input-minimal"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1">Повторы</label>
+                    <input
+                      type="number"
+                      value={newReps}
+                      onChange={(e) => setNewReps(e.target.value)}
+                      placeholder="0"
+                      className="input-minimal"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1">Вес (кг)</label>
+                    <input
+                      type="number"
+                      value={newWeight}
+                      onChange={(e) => setNewWeight(e.target.value)}
+                      placeholder="0"
+                      className="input-minimal"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={handleAddExercise}
+                  disabled={!newName.trim()}
+                  className="w-full py-2 border border-white/10 rounded-xl text-sm hover:bg-white/5 transition-colors disabled:opacity-50"
+                >
+                  Добавить упражнение
+                </button>
+              </div>
             </div>
 
             {exercises.length > 0 && (
               <div className="space-y-2 pt-4 border-t border-white/5">
                 {exercises.map((ex, i) => (
-                  <div key={i} className="flex justify-between items-center py-1">
+                  <div key={i} className="flex justify-between items-center py-2 border-b border-white/5 last:border-0">
                     <span className="font-medium">{ex.name}</span>
-                    <span className="text-muted-foreground text-sm">{ex.details}</span>
+                    <span className="text-muted-foreground text-sm">{ex.sets}х{ex.reps} • {ex.weight}кг</span>
                   </div>
                 ))}
                 <button
@@ -96,7 +147,7 @@ export default function Sport() {
                   className="w-full btn-primary py-3 mt-4 flex items-center justify-center gap-2"
                 >
                   <Check className="w-5 h-5" />
-                  Завершить тренировку
+                  Сохранить тренировку
                 </button>
               </div>
             )}
