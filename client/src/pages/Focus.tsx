@@ -1,3 +1,4 @@
+import React from "react";
 import { useState } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useWeeks } from "@/hooks/use-weeks";
@@ -44,7 +45,6 @@ export default function Focus() {
   };
 
   if (!activeWeek) {
-    // ... same as before
     return (
       <Layout title="Фокус">
         <div className="max-w-md mx-auto pt-8">
@@ -206,7 +206,6 @@ export default function Focus() {
         </div>
       </div>
       
-      {/* Rest of the tasks section */}
       <div className="mb-4">
         <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
       </div>
@@ -233,6 +232,7 @@ export default function Focus() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
+              key="empty"
               className="text-center text-muted-foreground py-10"
             >
               <p>Список пуст</p>
@@ -249,7 +249,7 @@ export default function Focus() {
           ))}
           
           {hasCompleted && (
-            <div className="pt-4 border-t border-white/5">
+            <motion.div key="completed-section" layout className="pt-4 border-t border-white/5">
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
                   Завершено ({completedTasks.length})
@@ -270,7 +270,7 @@ export default function Focus() {
                   onDelete={() => deleteTask(task.id)} 
                 />
               ))}
-            </div>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>
@@ -278,18 +278,18 @@ export default function Focus() {
   );
 }
 
-const TaskItem = motion(function TaskItem({ 
-  task, 
-  onToggle, 
-  onDelete 
-}: { 
+const TaskItem = React.forwardRef<HTMLDivElement, { 
   task: { id: number; title: string; completed: boolean };
   onToggle: () => void;
   onDelete: () => void;
-}, ref: React.ForwardedRef<HTMLDivElement>) {
+}>(function TaskItem({ task, onToggle, onDelete }, ref) {
   return (
-    <div
+    <motion.div
       ref={ref}
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.95 }}
       className="group flex items-start gap-4 py-2"
     >
       <button
@@ -317,6 +317,6 @@ const TaskItem = motion(function TaskItem({
       >
         <X className="w-5 h-5" />
       </button>
-    </div>
+    </motion.div>
   );
 });
