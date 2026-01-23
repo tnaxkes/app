@@ -36,6 +36,9 @@ export default function Result() {
         isMainGoalCompleted,
         meaningful
       });
+      // Reset local state for next week
+      setIsMainGoalCompleted(null);
+      setMeaningful("");
     }
   };
 

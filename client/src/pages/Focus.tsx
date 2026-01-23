@@ -23,7 +23,7 @@ export default function Focus() {
   const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
 
   const handleSaveDaily = () => {
-    if (activeWeek && dailyGoal.trim()) {
+    if (activeWeek && activeWeek.active && dailyGoal.trim()) {
       saveDailyLog(activeWeek.id, {
         date: todayDate,
         goal: dailyGoal.trim(),
@@ -93,7 +93,7 @@ export default function Focus() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (input.trim()) {
+    if (activeWeek.active && input.trim()) {
       createTask({ title: input.trim(), completed: false });
       setInput("");
     }
