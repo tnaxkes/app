@@ -15,6 +15,7 @@ export default function Sport() {
   const [newWeight, setNewWeight] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [selectedEx, setSelectedEx] = useState<string>("");
+  const [expandedWorkoutId, setExpandedWorkoutId] = useState<number | null>(null);
 
   const allExerciseNames = Array.from(new Set(
     workouts.flatMap(w => {
@@ -279,24 +280,52 @@ export default function Sport() {
               </div>
             ) : (
               workouts.map((workout) => {
-                const exCount = JSON.parse(workout.exercises).length;
+                const isExpanded = expandedWorkoutId === workout.id;
+                const exList = JSON.parse(workout.exercises) as any[];
+                
                 return (
                   <div
                     key={workout.id}
-                    className="flex justify-between items-center p-5 glass-panel rounded-2xl border-white/5 hover:border-white/10 transition-colors"
+                    onClick={() => setExpandedWorkoutId(isExpanded ? null : workout.id)}
+                    className={clsx(
+                      "p-5 glass-panel rounded-2xl border-white/5 hover:border-white/10 transition-all cursor-pointer",
+                      isExpanded && "border-primary/40 bg-primary/5"
+                    )}
                   >
-                    <div>
-                      <p className="font-display font-bold text-lg">
-                        {new Date(workout.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
-                      </p>
-                      <p className="text-muted-foreground text-xs uppercase tracking-widest mt-0.5">
-                        {new Date(workout.date).toLocaleDateString('ru-RU', { weekday: 'long' })}
-                      </p>
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <p className="font-display font-bold text-lg">
+                          {new Date(workout.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
+                        </p>
+                        <p className="text-muted-foreground text-xs uppercase tracking-widest mt-0.5">
+                          {new Date(workout.date).toLocaleDateString('ru-RU', { weekday: 'long' })}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-primary font-bold">{exList.length}</span>
+                        <span className="text-muted-foreground text-xs ml-1 uppercase tracking-widest">Упр.</span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="text-primary font-bold">{exCount}</span>
-                      <span className="text-muted-foreground text-xs ml-1 uppercase tracking-widest">Упр.</span>
-                    </div>
+
+                    <AnimatePresence>
+                      {isExpanded && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="pt-6 mt-6 border-t border-white/5 space-y-3">
+                            {exList.map((ex, idx) => (
+                              <div key={idx} className="flex justify-between items-center text-sm">
+                                <span className="font-medium text-foreground">{ex.name}</span>
+                                <span className="text-muted-foreground tabular-nums">{ex.details}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })
