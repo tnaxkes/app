@@ -47,8 +47,8 @@ export default function Focus() {
   if (!activeWeek) {
     return (
       <Layout title="Фокус">
-        <div className="max-w-md mx-auto pt-8">
-          <h1 className="text-4xl font-display font-bold mb-8 text-center">Соберём неделю</h1>
+        <div className="max-w-[420px] mx-auto pt-8 px-4">
+          <h1 className="text-4xl font-display font-bold mb-8 text-center text-foreground">Соберём неделю</h1>
           <form onSubmit={handleStartWeek} className="space-y-6">
             <div>
               <label className="text-sm font-medium text-muted-foreground uppercase tracking-widest block mb-2">Главная цель</label>
@@ -108,161 +108,147 @@ export default function Focus() {
 
   return (
     <Layout title="Фокус">
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold">Сегодня</h1>
-        <p className="text-muted-foreground uppercase tracking-widest text-xs mt-1">
-          {new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
-        </p>
-      </div>
-
-      <div className="mb-10 p-6 glass-panel rounded-2xl border-primary/20 bg-primary/5">
-        <div className="space-y-6">
-          <div className="flex justify-between items-start gap-4">
-            <div className="flex-1">
-              <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
-              <h2 className="text-2xl font-display font-bold leading-tight">{activeWeek.mainGoal}</h2>
-              {(activeWeek.secondaryGoal1 || activeWeek.secondaryGoal2) && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3">
-                  {activeWeek.secondaryGoal1 && (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <div className="w-1 h-1 rounded-full bg-primary/40" />
-                      <span>{activeWeek.secondaryGoal1}</span>
-                    </div>
-                  )}
-                  {activeWeek.secondaryGoal2 && (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <div className="w-1 h-1 rounded-full bg-primary/40" />
-                      <span>{activeWeek.secondaryGoal2}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="text-right">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] block mb-1">Прогресс</span>
-              <div className="text-2xl font-display font-bold text-primary">
-                {checkInCount} <span className="text-muted-foreground/40 text-lg">/ 7</span>
-              </div>
-            </div>
+      <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground">
+        <header className="mb-8">
+          <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
+          <h2 className="text-2xl font-display font-bold leading-tight mb-2 text-foreground">{activeWeek.mainGoal}</h2>
+          <div className="flex justify-between items-center pt-2">
+            <span className="text-muted-foreground text-xs uppercase tracking-widest">День {checkInCount + 1} из 7</span>
           </div>
-          
-          <div className="space-y-6 pt-6 border-t border-white/5">
-            <div>
-              <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest block mb-2">Что сегодня главное?</label>
-              <input
-                value={dailyGoal}
-                onChange={(e) => setDailyGoal(e.target.value)}
-                placeholder="Главная задача дня..."
-                className="input-minimal text-lg"
-              />
-            </div>
+        </header>
 
-            <div className="grid grid-cols-2 gap-8">
-              <div className="space-y-3">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] block">Статус</label>
-                <div className="flex flex-col gap-2">
-                  {['сделал', 'частично', 'не сделал'].map((status) => (
-                    <button
-                      key={status}
-                      onClick={() => setDailyStatus(status)}
-                      className={clsx(
-                        "text-left px-3 py-1.5 rounded-lg text-sm transition-colors",
-                        dailyStatus === status ? "bg-primary text-black" : "bg-white/5 text-muted-foreground hover:bg-white/10"
-                      )}
-                    >
-                      {status}
-                    </button>
-                  ))}
+        <div className="h-px bg-white/5 mb-8" />
+
+        <section className="mb-8">
+          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Что сегодня главное?</h3>
+          <textarea
+            value={dailyGoal}
+            onChange={(e) => {
+              setDailyGoal(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = e.target.scrollHeight + 'px';
+            }}
+            placeholder="Главная задача дня..."
+            className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-lg resize-none min-h-[80px] text-foreground placeholder:text-muted-foreground/30"
+            rows={1}
+          />
+        </section>
+
+        <div className="h-px bg-white/5 mb-8" />
+
+        <section className="mb-8">
+          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Статус</h3>
+          <div className="grid grid-cols-1 gap-2">
+            {[
+              { id: 'сделал', label: 'сделал' },
+              { id: 'частично', label: 'частично' },
+              { id: 'не сделал', label: 'не сделал' }
+            ].map((status) => (
+              <label
+                key={status.id}
+                className={clsx(
+                  "flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
+                  dailyStatus === status.id ? "bg-primary/10 border-primary text-primary" : "border-white/5 text-muted-foreground hover:bg-white/5"
+                )}
+              >
+                <input
+                  type="radio"
+                  name="status"
+                  value={status.id}
+                  checked={dailyStatus === status.id}
+                  onChange={(e) => setDailyStatus(e.target.value)}
+                  className="hidden"
+                />
+                <div className={clsx(
+                  "w-4 h-4 rounded-full border flex items-center justify-center",
+                  dailyStatus === status.id ? "border-primary" : "border-white/20"
+                )}>
+                  {dailyStatus === status.id && <div className="w-2 h-2 rounded-full bg-primary" />}
                 </div>
-              </div>
-
-              <div className="space-y-3">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] block">Мешало</label>
-                <div className="flex flex-col gap-2">
-                  {['усталость', 'прокрастинация', 'чужие задачи', 'ничего'].map((blocker) => (
-                    <button
-                      key={blocker}
-                      onClick={() => setDailyBlocker(blocker)}
-                      className={clsx(
-                        "text-left px-3 py-1.5 rounded-lg text-sm transition-colors",
-                        dailyBlocker === blocker ? "bg-primary text-black" : "bg-white/5 text-muted-foreground hover:bg-white/10"
-                      )}
-                    >
-                      {blocker}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={handleSaveDaily}
-              disabled={!dailyGoal.trim()}
-              className="w-full btn-primary py-2 text-sm font-bold uppercase tracking-widest"
-            >
-              Сохранить
-            </button>
+                <span className="font-medium">{status.label}</span>
+              </label>
+            ))}
           </div>
-        </div>
-      </div>
-      
-      <div className="mb-4">
-        <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
-      </div>
+        </section>
 
-      <form onSubmit={handleSubmit} className="mb-8 relative">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Добавить задачу..."
-          className="input-minimal pr-12"
-        />
+        <section className="mb-8">
+          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Что отвлекало?</h3>
+          <div className="grid grid-cols-1 gap-2">
+            {[
+              { id: 'усталость', label: 'усталость' },
+              { id: 'прокрастинация', label: 'прокрастинация' },
+              { id: 'чужие задачи', label: 'чужие задачи' },
+              { id: 'ничего', label: 'ничего' }
+            ].map((blocker) => (
+              <label
+                key={blocker.id}
+                className={clsx(
+                  "flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
+                  dailyBlocker === blocker.id ? "bg-primary/10 border-primary text-primary" : "border-white/5 text-muted-foreground hover:bg-white/5"
+                )}
+              >
+                <input
+                  type="radio"
+                  name="blocker"
+                  value={blocker.id}
+                  checked={dailyBlocker === blocker.id}
+                  onChange={(e) => setDailyBlocker(e.target.value)}
+                  className="hidden"
+                />
+                <div className={clsx(
+                  "w-4 h-4 rounded-full border flex items-center justify-center",
+                  dailyBlocker === blocker.id ? "border-primary" : "border-white/20"
+                )}>
+                  {dailyBlocker === blocker.id && <div className="w-2 h-2 rounded-full bg-primary" />}
+                </div>
+                <span className="font-medium">{blocker.label}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+
         <button
-          type="submit"
-          disabled={!input.trim()}
-          className="absolute right-0 top-1/2 -translate-y-1/2 p-2 text-primary hover:text-primary/80 disabled:text-muted-foreground transition-colors"
+          onClick={handleSaveDaily}
+          disabled={!dailyGoal.trim() || !dailyStatus || !dailyBlocker}
+          className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-4 disabled:opacity-50 disabled:grayscale"
         >
-          <Plus className="w-6 h-6" />
+          Зафиксировать
         </button>
-      </form>
 
-      <div className="space-y-6 pb-20">
-        <AnimatePresence initial={false} mode="popLayout">
-          {activeTasks.length === 0 && completedTasks.length === 0 && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              key="empty"
-              className="text-center text-muted-foreground py-10"
-            >
-              <p>Список пуст</p>
-            </motion.div>
-          )}
+        <div className="h-px bg-white/5 my-12" />
 
-          {activeTasks.map((task) => (
-            <TaskItem 
-              key={task.id} 
-              task={task} 
-              onToggle={() => toggleTask(task.id)} 
-              onDelete={() => deleteTask(task.id)} 
+        <section className="mb-8">
+          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Задачи</h3>
+          <form onSubmit={handleSubmit} className="mb-8 relative">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Добавить задачу..."
+              className="input-minimal pr-12 text-foreground placeholder:text-muted-foreground/30"
             />
-          ))}
-          
-          {hasCompleted && (
-            <motion.div key="completed-section" layout className="pt-4 border-t border-white/5">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
-                  Завершено ({completedTasks.length})
-                </h3>
-                <button 
-                  onClick={clearCompleted}
-                  className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className="absolute right-0 top-1/2 -translate-y-1/2 p-2 text-primary hover:text-primary/80 disabled:text-muted-foreground transition-colors"
+            >
+              <Plus className="w-6 h-6" />
+            </button>
+          </form>
+
+          <div className="space-y-6">
+            <AnimatePresence initial={false} mode="popLayout">
+              {activeTasks.length === 0 && completedTasks.length === 0 && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  key="empty"
+                  className="text-center text-muted-foreground py-10"
                 >
-                  Очистить
-                </button>
-              </div>
-              
-              {completedTasks.map((task) => (
+                  <p>Список пуст</p>
+                </motion.div>
+              )}
+
+              {activeTasks.map((task) => (
                 <TaskItem 
                   key={task.id} 
                   task={task} 
@@ -270,9 +256,34 @@ export default function Focus() {
                   onDelete={() => deleteTask(task.id)} 
                 />
               ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
+              
+              {hasCompleted && (
+                <motion.div key="completed-section" layout className="pt-4 border-t border-white/5">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
+                      Завершено ({completedTasks.length})
+                    </h3>
+                    <button 
+                      onClick={clearCompleted}
+                      className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+                    >
+                      Очистить
+                    </button>
+                  </div>
+                  
+                  {completedTasks.map((task) => (
+                    <TaskItem 
+                      key={task.id} 
+                      task={task} 
+                      onToggle={() => toggleTask(task.id)} 
+                      onDelete={() => deleteTask(task.id)} 
+                    />
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </section>
       </div>
     </Layout>
   );
