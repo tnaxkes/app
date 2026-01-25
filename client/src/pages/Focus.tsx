@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useWeeks } from "@/hooks/use-weeks";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, ArrowRight } from "lucide-react";
+import { Check, X, Plus, ArrowRight, Target as TargetIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
@@ -21,6 +21,7 @@ export default function Focus() {
   const [dailyGoal, setDailyGoal] = useState(existingLog?.goal || "");
   const [dailyStatus, setDailyStatus] = useState(existingLog?.status || "");
   const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
+  const [isSaved, setIsSaved] = useState(!!existingLog);
 
   const handleSaveDaily = () => {
     if (activeWeek && activeWeek.active && dailyGoal.trim()) {
@@ -28,8 +29,9 @@ export default function Focus() {
         date: todayDate,
         goal: dailyGoal.trim(),
         status: dailyStatus,
-        blocker: dailyBlocker
+        blocker: dailyStatus === 'сделал' ? 'ничего' : dailyBlocker
       });
+      setIsSaved(true);
     }
   };
 
@@ -113,107 +115,157 @@ export default function Focus() {
           <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-1">Фокус недели</span>
           <h2 className="text-2xl font-display font-bold leading-tight mb-2 text-foreground">{activeWeek.mainGoal}</h2>
           <div className="flex justify-between items-center pt-2">
-            <span className="text-muted-foreground text-xs uppercase tracking-widest">День {checkInCount + 1} из 7</span>
+            <span className="text-muted-foreground text-xs uppercase tracking-widest">День {checkInCount + (isSaved ? 0 : 1)} из 7</span>
           </div>
         </header>
 
         <div className="h-px bg-white/5 mb-8" />
 
-        <section className="mb-8">
-          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Что сегодня главное?</h3>
-          <textarea
-            value={dailyGoal}
-            onChange={(e) => {
-              setDailyGoal(e.target.value);
-              e.target.style.height = 'auto';
-              e.target.style.height = e.target.scrollHeight + 'px';
-            }}
-            placeholder="Главная задача дня..."
-            className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-lg resize-none min-h-[80px] text-foreground placeholder:text-muted-foreground/30"
-            rows={1}
-          />
-        </section>
+        {isSaved ? (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-12 p-6 glass-panel border-primary/20 rounded-2xl bg-primary/5 relative overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 p-4 opacity-10">
+              <TargetIcon className="w-12 h-12 text-primary" />
+            </div>
+            <h3 className="text-xs font-bold text-primary uppercase tracking-[0.2em] mb-3">Цель дня</h3>
+            <p className="text-2xl font-display font-bold text-white leading-tight mb-4">{dailyGoal}</p>
+            <div className="flex items-center gap-2">
+              <div className={clsx(
+                "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border",
+                dailyStatus === 'сделал' ? "bg-primary/20 border-primary/30 text-primary" :
+                dailyStatus === 'частично' ? "bg-yellow-500/20 border-yellow-500/30 text-yellow-500" :
+                "bg-destructive/20 border-destructive/30 text-destructive"
+              )}>
+                {dailyStatus}
+              </div>
+              {dailyBlocker && dailyBlocker !== 'ничего' && (
+                <span className="text-muted-foreground text-[10px] uppercase tracking-widest">• {dailyBlocker}</span>
+              )}
+            </div>
+            <button 
+              onClick={() => setIsSaved(false)}
+              className="mt-6 text-xs text-muted-foreground hover:text-white transition-colors underline underline-offset-4"
+            >
+              Изменить
+            </button>
+          </motion.div>
+        ) : (
+          <section className="mb-8">
+            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Что сегодня главное?</h3>
+            <textarea
+              autoFocus
+              value={dailyGoal}
+              onChange={(e) => {
+                setDailyGoal(e.target.value);
+                e.target.style.height = 'auto';
+                e.target.style.height = e.target.scrollHeight + 'px';
+              }}
+              placeholder="Главная задача дня..."
+              className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-lg resize-none min-h-[80px] text-foreground placeholder:text-muted-foreground/30"
+              rows={1}
+            />
+          </section>
+        )}
 
-        <div className="h-px bg-white/5 mb-8" />
+        {!isSaved && (
+          <>
+            <div className="h-px bg-white/5 mb-8" />
 
-        <section className="mb-8">
-          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Статус</h3>
-          <div className="grid grid-cols-1 gap-2">
-            {[
-              { id: 'сделал', label: 'сделал' },
-              { id: 'частично', label: 'частично' },
-              { id: 'не сделал', label: 'не сделал' }
-            ].map((status) => (
-              <label
-                key={status.id}
-                className={clsx(
-                  "flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
-                  dailyStatus === status.id ? "bg-primary/10 border-primary text-primary" : "border-white/5 text-muted-foreground hover:bg-white/5"
-                )}
-              >
-                <input
-                  type="radio"
-                  name="status"
-                  value={status.id}
-                  checked={dailyStatus === status.id}
-                  onChange={(e) => setDailyStatus(e.target.value)}
-                  className="hidden"
-                />
-                <div className={clsx(
-                  "w-4 h-4 rounded-full border flex items-center justify-center",
-                  dailyStatus === status.id ? "border-primary" : "border-white/20"
-                )}>
-                  {dailyStatus === status.id && <div className="w-2 h-2 rounded-full bg-primary" />}
-                </div>
-                <span className="font-medium">{status.label}</span>
-              </label>
-            ))}
-          </div>
-        </section>
+            <section className="mb-8">
+              <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Статус</h3>
+              <div className="grid grid-cols-1 gap-2">
+                {[
+                  { id: 'сделал', label: 'сделал' },
+                  { id: 'частично', label: 'частично' },
+                  { id: 'не сделал', label: 'не сделал' }
+                ].map((status) => (
+                  <label
+                    key={status.id}
+                    className={clsx(
+                      "flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
+                      dailyStatus === status.id ? "bg-primary/10 border-primary text-primary" : "border-white/5 text-muted-foreground hover:bg-white/5"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="status"
+                      value={status.id}
+                      checked={dailyStatus === status.id}
+                      onChange={(e) => {
+                        setDailyStatus(e.target.value);
+                        if (e.target.value === 'сделал') setDailyBlocker('ничего');
+                      }}
+                      className="hidden"
+                    />
+                    <div className={clsx(
+                      "w-4 h-4 rounded-full border flex items-center justify-center",
+                      dailyStatus === status.id ? "border-primary" : "border-white/20"
+                    )}>
+                      {dailyStatus === status.id && <div className="w-2 h-2 rounded-full bg-primary" />}
+                    </div>
+                    <span className="font-medium">{status.label}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
 
-        <section className="mb-8">
-          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Что отвлекало?</h3>
-          <div className="grid grid-cols-1 gap-2">
-            {[
-              { id: 'усталость', label: 'усталость' },
-              { id: 'прокрастинация', label: 'прокрастинация' },
-              { id: 'чужие задачи', label: 'чужие задачи' },
-              { id: 'ничего', label: 'ничего' }
-            ].map((blocker) => (
-              <label
-                key={blocker.id}
-                className={clsx(
-                  "flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
-                  dailyBlocker === blocker.id ? "bg-primary/10 border-primary text-primary" : "border-white/5 text-muted-foreground hover:bg-white/5"
-                )}
-              >
-                <input
-                  type="radio"
-                  name="blocker"
-                  value={blocker.id}
-                  checked={dailyBlocker === blocker.id}
-                  onChange={(e) => setDailyBlocker(e.target.value)}
-                  className="hidden"
-                />
-                <div className={clsx(
-                  "w-4 h-4 rounded-full border flex items-center justify-center",
-                  dailyBlocker === blocker.id ? "border-primary" : "border-white/20"
-                )}>
-                  {dailyBlocker === blocker.id && <div className="w-2 h-2 rounded-full bg-primary" />}
-                </div>
-                <span className="font-medium">{blocker.label}</span>
-              </label>
-            ))}
-          </div>
-        </section>
+            <AnimatePresence>
+              {(dailyStatus === 'частично' || dailyStatus === 'не сделал') && (
+                <motion.section 
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="mb-8 overflow-hidden"
+                >
+                  <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Что отвлекало?</h3>
+                  <div className="grid grid-cols-1 gap-2">
+                    {[
+                      { id: 'усталость', label: 'усталость' },
+                      { id: 'прокрастинация', label: 'прокрастинация' },
+                      { id: 'чужие задачи', label: 'чужие задачи' },
+                      { id: 'ничего', label: 'ничего' }
+                    ].map((blocker) => (
+                      <label
+                        key={blocker.id}
+                        className={clsx(
+                          "flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
+                          dailyBlocker === blocker.id ? "bg-primary/10 border-primary text-primary" : "border-white/5 text-muted-foreground hover:bg-white/5"
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="blocker"
+                          value={blocker.id}
+                          checked={dailyBlocker === blocker.id}
+                          onChange={(e) => setDailyBlocker(e.target.value)}
+                          className="hidden"
+                        />
+                        <div className={clsx(
+                          "w-4 h-4 rounded-full border flex items-center justify-center",
+                          dailyBlocker === blocker.id ? "border-primary" : "border-white/20"
+                        )}>
+                          {dailyBlocker === blocker.id && <div className="w-2 h-2 rounded-full bg-primary" />}
+                        </div>
+                        <span className="font-medium">{blocker.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </motion.section>
+              )}
+            </AnimatePresence>
 
-        <button
-          onClick={handleSaveDaily}
-          disabled={!dailyGoal.trim() || !dailyStatus || !dailyBlocker}
-          className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-4 disabled:opacity-50 disabled:grayscale"
-        >
-          Зафиксировать
-        </button>
+            <button
+              onClick={handleSaveDaily}
+              disabled={!dailyGoal.trim() || !dailyStatus || ((dailyStatus === 'частично' || dailyStatus === 'не сделал') && !dailyBlocker)}
+              className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-4 disabled:opacity-50 disabled:grayscale"
+            >
+              Зафиксировать
+            </button>
+          </>
+        )}
 
         <div className="h-px bg-white/5 my-12" />
 
