@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Target, Dumbbell, NotebookPen } from "lucide-react";
+import { Target, Dumbbell, User } from "lucide-react";
 import { clsx } from "clsx";
 
 export function BottomNav() {
@@ -18,9 +18,9 @@ export function BottomNav() {
           <span>Спорт</span>
         </Link>
         
-        <Link href="/result" className={clsx("nav-item", location === "/result" && "active")}>
-          <NotebookPen className="w-6 h-6" strokeWidth={1.5} />
-          <span>Итог</span>
+        <Link href="/profile" className={clsx("nav-item", location === "/profile" && "active")}>
+          <User className="w-6 h-6" strokeWidth={1.5} />
+          <span>Профиль</span>
         </Link>
       </div>
     </nav>
