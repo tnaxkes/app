@@ -23,5 +23,11 @@ export function useWorkouts() {
     return newWorkout;
   };
 
-  return { workouts, createWorkout };
+  const deleteWorkout = (id: number) => {
+    const updated = workouts.filter(w => w.id !== id);
+    setWorkouts(updated);
+    localStorage.setItem("workouts", JSON.stringify(updated));
+  };
+
+  return { workouts, createWorkout, deleteWorkout };
 }

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useWorkouts } from "@/hooks/use-workouts";
 import { Layout } from "@/components/Layout";
-import { Plus, Dumbbell, X, Check } from "lucide-react";
+import { Plus, Dumbbell, X, Check, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
 export default function Sport() {
-  const { workouts, createWorkout } = useWorkouts();
+  const { workouts, createWorkout, deleteWorkout } = useWorkouts();
   const [activeTab, setActiveTab] = useState<"history" | "adding" | "progress">("history");
   const [exercises, setExercises] = useState<{ name: string; sets: string; reps: string; weight: string }[]>([]);
   const [newName, setNewName] = useState("");
@@ -16,6 +16,14 @@ export default function Sport() {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [selectedEx, setSelectedEx] = useState<string>("");
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<number | null>(null);
+
+  const handleDeleteWorkout = (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    if (confirm("Удалить эту тренировку?")) {
+      deleteWorkout(id);
+      if (expandedWorkoutId === id) setExpandedWorkoutId(null);
+    }
+  };
 
   const allExerciseNames = Array.from(new Set(
     workouts.flatMap(w => {
@@ -301,9 +309,17 @@ export default function Sport() {
                           {new Date(workout.date).toLocaleDateString('ru-RU', { weekday: 'long' })}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <span className="text-primary font-bold">{exList.length}</span>
-                        <span className="text-muted-foreground text-xs ml-1 uppercase tracking-widest">Упр.</span>
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <span className="text-primary font-bold">{exList.length}</span>
+                          <span className="text-muted-foreground text-xs ml-1 uppercase tracking-widest">Упр.</span>
+                        </div>
+                        <button
+                          onClick={(e) => handleDeleteWorkout(e, workout.id)}
+                          className="p-2 text-muted-foreground hover:text-destructive transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
 
