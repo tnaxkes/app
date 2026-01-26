@@ -64,8 +64,8 @@ export default function Focus() {
   if (!activeWeek) {
     return (
       <Layout title="Фокус">
-        <div className="max-w-[420px] mx-auto pt-8 px-4">
-          <h1 className="text-4xl font-display font-bold mb-8 text-center text-foreground">Соберём неделю</h1>
+        <div className="max-w-[420px] mx-auto pt-8 px-4 text-foreground">
+          <h1 className="text-4xl font-display font-bold mb-8 text-center">Соберём неделю</h1>
           <form onSubmit={handleStartWeek} className="space-y-6">
             <div>
               <label className="text-sm font-medium text-muted-foreground uppercase tracking-widest block mb-2">Главная цель</label>
@@ -126,9 +126,14 @@ export default function Focus() {
   return (
     <Layout title="Фокус">
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground">
-        <header className="mb-12">
-          <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-2">Фокус недели</span>
-          <h2 className="text-4xl font-display font-bold leading-[1.1] mb-6 text-white">{activeWeek.mainGoal}</h2>
+        <header className="mb-12 relative">
+          <div className="absolute top-0 right-0">
+             <div className="bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
+                <span className="text-primary font-bold text-sm tracking-tighter">День {checkInCount + (isEditingGoal ? 1 : 0)} / 7</span>
+             </div>
+          </div>
+          <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-2">тебе достаточно прожить одну хорошую неделю</span>
+          <h2 className="text-4xl font-display font-bold leading-[1.1] mb-6 text-white pr-20">{activeWeek.mainGoal}</h2>
           
           {(activeWeek.secondaryGoal1 || activeWeek.secondaryGoal2) && (
             <div className="space-y-3 pl-4 border-l-2 border-white/5">
@@ -140,10 +145,6 @@ export default function Focus() {
               )}
             </div>
           )}
-
-          <div className="flex justify-between items-center mt-8 pt-4 border-t border-white/5">
-            <span className="text-muted-foreground text-xs uppercase tracking-widest font-medium">День {checkInCount + (isEditingGoal ? 1 : 0)} из 7</span>
-          </div>
         </header>
 
         <section className="mb-12">
@@ -220,7 +221,7 @@ export default function Focus() {
                   </div>
                 )}
                 
-                {!dailyStatus || dailyStatus === 'в процессе' && (
+                {(!dailyStatus || dailyStatus === 'в процессе') && (
                   <p className="mt-6 text-xs text-muted-foreground uppercase tracking-widest opacity-40">Нажми, чтобы отметить выполнение</p>
                 )}
               </motion.div>
@@ -241,7 +242,7 @@ export default function Focus() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex items-center justify-center p-6"
+              className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-center justify-center p-6"
               onClick={() => setIsSelectingStatus(false)}
             >
               <motion.div 
@@ -251,46 +252,66 @@ export default function Focus() {
                 onClick={e => e.stopPropagation()}
               >
                 <div className="text-center space-y-2">
-                  <h3 className="text-2xl font-display font-bold text-white">Как успехи?</h3>
-                  <p className="text-muted-foreground text-sm">Отметьте результат выполнения цели</p>
+                  <h3 className="text-3xl font-display font-bold text-white leading-tight">Как успехи?</h3>
+                  <p className="text-muted-foreground">Отметьте результат выполнения цели</p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3">
+                <div className="grid grid-cols-1 gap-4">
                   <button
                     onClick={() => handleSaveStatus('сделал')}
-                    className="p-6 rounded-2xl border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-xl transition-all"
+                    className="p-8 rounded-2xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-2xl transition-all shadow-lg shadow-primary/5"
                   >
                     Сделал
                   </button>
                   
-                  <div className="space-y-4 pt-4 border-t border-white/5">
-                    <p className="text-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Если не совсем...</p>
-                    <div className="grid grid-cols-1 gap-2">
-                      {['частично', 'не сделал'].map(status => (
-                        <div key={status} className="space-y-2">
-                          <p className="text-xs text-muted-foreground px-2">{status === 'частично' ? 'Частично' : 'Не сделал'} — почему?</p>
-                          <div className="grid grid-cols-2 gap-2">
-                            {['усталость', 'прокрастинация', 'чужие задачи', 'другое'].map(blocker => (
-                              <button
-                                key={blocker}
-                                onClick={() => handleSaveStatus(status, blocker)}
-                                className="p-3 rounded-xl border border-white/10 hover:border-white/30 text-xs font-medium text-muted-foreground hover:text-white transition-all capitalize"
-                              >
-                                {blocker}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
+                  <div className="space-y-6 pt-6 border-t border-white/5">
+                    <div className="space-y-4">
+                      <button
+                        onClick={() => {}} // This UI structure implies selection then reason
+                        className="w-full p-6 rounded-2xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-500 font-bold text-xl pointer-events-none"
+                      >
+                        Частично
+                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['усталость', 'прокрастинация', 'чужие задачи', 'другое'].map(blocker => (
+                          <button
+                            key={blocker}
+                            onClick={() => handleSaveStatus('частично', blocker)}
+                            className="p-4 rounded-xl border border-white/10 hover:border-yellow-500/40 hover:text-white text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
+                          >
+                            {blocker}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <button
+                        onClick={() => {}} 
+                        className="w-full p-6 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive font-bold text-xl pointer-events-none"
+                      >
+                        Не сделал
+                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        {['усталость', 'прокрастинация', 'чужие задачи', 'другое'].map(blocker => (
+                          <button
+                            key={blocker}
+                            onClick={() => handleSaveStatus('не сделал', blocker)}
+                            className="p-4 rounded-xl border border-white/10 hover:border-destructive/40 hover:text-white text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
+                          >
+                            {blocker}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
 
                 <button 
                   onClick={() => setIsSelectingStatus(false)}
-                  className="w-full py-4 text-muted-foreground hover:text-white transition-colors text-sm uppercase tracking-widest font-bold"
+                  className="w-full py-4 text-muted-foreground hover:text-white transition-colors text-sm uppercase tracking-widest font-bold pt-4"
                 >
-                  Отмена
+                  Закрыть
                 </button>
               </motion.div>
             </motion.div>
