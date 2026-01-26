@@ -1,21 +1,101 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useWorkouts } from "@/hooks/use-workouts";
 import { Layout } from "@/components/Layout";
-import { Plus, Dumbbell, X, Check, Trash2 } from "lucide-react";
+import { Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
+interface ExerciseSet {
+  reps: string;
+  weight: string;
+}
+
+interface Exercise {
+  name: string;
+  sets: ExerciseSet[];
+}
+
 export default function Sport() {
-  const { workouts, createWorkout, deleteWorkout } = useWorkouts();
+  const { workouts, createWorkout, deleteWorkout, updateWorkout } = useWorkouts();
   const [activeTab, setActiveTab] = useState<"history" | "adding" | "progress">("history");
-  const [exercises, setExercises] = useState<{ name: string; sets: string; reps: string; weight: string }[]>([]);
-  const [newName, setNewName] = useState("");
-  const [newSets, setNewSets] = useState("");
+  
+  // Workout creation/editing state
+  const [editingWorkoutId, setEditingWorkoutId] = useState<number | null>(null);
+  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  
+  // Current exercise being added
+  const [currentExName, setCurrentExName] = useState("");
+  const [currentSets, setCurrentSets] = useState<ExerciseSet[]>([]);
   const [newReps, setNewReps] = useState("");
   const [newWeight, setNewWeight] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
-  const [selectedEx, setSelectedEx] = useState<string>("");
+
+  const [selectedExProgress, setSelectedExProgress] = useState<string>("");
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<number | null>(null);
+
+  const handleAddSet = () => {
+    if (newReps && newWeight) {
+      setCurrentSets([...currentSets, { reps: newReps, weight: newWeight }]);
+      setNewReps("");
+      // Keep weight for convenience
+    }
+  };
+
+  const handleAddExercise = () => {
+    if (currentExName.trim() && currentSets.length > 0) {
+      setExercises([...exercises, { name: currentExName.trim(), sets: currentSets }]);
+      setCurrentExName("");
+      setCurrentSets([]);
+      setNewReps("");
+      setNewWeight("");
+    }
+  };
+
+  const handleSaveWorkout = () => {
+    if (exercises.length > 0) {
+      const exerciseData = exercises.map(ex => ({
+        name: ex.name,
+        details: ex.sets.map(s => `${s.reps}@${s.weight}кг`).join(", ")
+      }));
+
+      if (editingWorkoutId) {
+        updateWorkout(editingWorkoutId, exerciseData, date);
+      } else {
+        createWorkout(exerciseData, date);
+      }
+      
+      resetAddingState();
+      setActiveTab("history");
+    }
+  };
+
+  const resetAddingState = () => {
+    setEditingWorkoutId(null);
+    setExercises([]);
+    setCurrentExName("");
+    setCurrentSets([]);
+    setNewReps("");
+    setNewWeight("");
+    setDate(new Date().toISOString().split("T")[0]);
+  };
+
+  const startEditWorkout = (e: React.MouseEvent, workout: any) => {
+    e.stopPropagation();
+    setEditingWorkoutId(workout.id);
+    setDate(workout.date);
+    
+    const parsedExs = JSON.parse(workout.exercises).map((ex: any) => {
+      const sets = ex.details.split(", ").map((s: string) => {
+        const [reps, rest] = s.split("@");
+        const weight = rest.replace("кг", "");
+        return { reps, weight };
+      });
+      return { name: ex.name, sets };
+    });
+    
+    setExercises(parsedExs);
+    setActiveTab("adding");
+  };
 
   const handleDeleteWorkout = (e: React.MouseEvent, id: number) => {
     e.stopPropagation();
@@ -34,64 +114,6 @@ export default function Sport() {
     })
   )).sort();
 
-  const getProgressData = (exName: string) => {
-    if (!exName) return null;
-    
-    const workoutData = workouts
-      .map(w => ({ ...w, exList: JSON.parse(w.exercises) as any[] }))
-      .filter(w => w.exList.some(e => e.name === exName))
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-    if (workoutData.length === 0) return null;
-
-    const lastWorkout = workoutData[0];
-    const lastEx = lastWorkout.exList.find(e => e.name === exName);
-    const lastWeightStr = lastEx?.details.split('@')[1] || "0";
-    const lastWeight = parseFloat(lastWeightStr.replace('кг', '').trim());
-
-    const fourWeeksAgo = new Date();
-    fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
-    
-    const oldWorkouts = workoutData.filter(w => new Date(w.date) <= fourWeeksAgo);
-    let oldWeight = null;
-    if (oldWorkouts.length > 0) {
-      const oldEx = oldWorkouts[0].exList.find(e => e.name === exName);
-      const oldWeightStr = oldEx?.details.split('@')[1] || "0";
-      oldWeight = parseFloat(oldWeightStr.replace('кг', '').trim());
-    }
-
-    return { lastWeight, oldWeight };
-  };
-
-  const progress = getProgressData(selectedEx);
-
-  const handleAddExercise = () => {
-    if (newName.trim()) {
-      setExercises([...exercises, { 
-        name: newName.trim(), 
-        sets: newSets || "0", 
-        reps: newReps || "0", 
-        weight: newWeight || "0" 
-      }]);
-      setNewName("");
-      setNewSets("");
-      setNewReps("");
-      setNewWeight("");
-    }
-  };
-
-  const handleSaveWorkout = () => {
-    if (exercises.length > 0) {
-      const exerciseData = exercises.map(ex => ({
-        name: ex.name,
-        details: `${ex.sets} x ${ex.reps} @ ${ex.weight}кг`
-      }));
-      createWorkout(exerciseData, date);
-      setExercises([]);
-      setActiveTab("history");
-    }
-  };
-
   return (
     <Layout title="Спорт">
       <div className="flex justify-between items-center mb-8">
@@ -105,7 +127,7 @@ export default function Sport() {
               Прогресс
             </button>
             <button
-              onClick={() => setActiveTab("adding")}
+              onClick={() => { resetAddingState(); setActiveTab("adding"); }}
               className="btn-primary px-4 py-2 text-sm flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
@@ -125,7 +147,9 @@ export default function Sport() {
             className="space-y-6 glass-panel p-6 rounded-2xl border-primary/20 mb-8"
           >
             <div className="flex justify-between items-center">
-              <h2 className="text-xl font-display font-bold">Добавить тренировку</h2>
+              <h2 className="text-xl font-display font-bold">
+                {editingWorkoutId ? "Редактировать" : "Новая тренировка"}
+              </h2>
               <button onClick={() => setActiveTab("history")} className="text-muted-foreground hover:text-foreground">
                 <X className="w-5 h-5" />
               </button>
@@ -145,67 +169,84 @@ export default function Sport() {
               <div className="space-y-4 p-4 bg-white/5 rounded-xl border border-white/5">
                 <h3 className="text-sm font-bold uppercase tracking-widest">Упражнение</h3>
                 <input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  value={currentExName}
+                  onChange={(e) => setCurrentExName(e.target.value)}
                   placeholder="Название упражнения"
                   className="input-minimal"
                 />
-                <div className="grid grid-cols-3 gap-4">
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1">Подходы</label>
-                    <input
-                      type="number"
-                      value={newSets}
-                      onChange={(e) => setNewSets(e.target.value)}
-                      placeholder="0"
-                      className="input-minimal"
-                    />
+                
+                {currentSets.length > 0 && (
+                  <div className="space-y-2 py-2">
+                    {currentSets.map((s, idx) => (
+                      <div key={idx} className="flex justify-between text-sm bg-white/5 p-2 rounded-lg">
+                        <span className="text-muted-foreground">Подход {idx + 1}</span>
+                        <span className="font-bold text-primary">{s.reps} x {s.weight}кг</span>
+                      </div>
+                    ))}
                   </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1">Повторы</label>
-                    <input
-                      type="number"
-                      value={newReps}
-                      onChange={(e) => setNewReps(e.target.value)}
-                      placeholder="0"
-                      className="input-minimal"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest block mb-1">Вес (кг)</label>
-                    <input
-                      type="number"
-                      value={newWeight}
-                      onChange={(e) => setNewWeight(e.target.value)}
-                      placeholder="0"
-                      className="input-minimal"
-                    />
-                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4">
+                  <input
+                    type="number"
+                    value={newReps}
+                    onChange={(e) => setNewReps(e.target.value)}
+                    placeholder="Повторы"
+                    className="input-minimal"
+                  />
+                  <input
+                    type="number"
+                    value={newWeight}
+                    onChange={(e) => setNewWeight(e.target.value)}
+                    placeholder="Вес (кг)"
+                    className="input-minimal"
+                  />
                 </div>
+                
+                <button
+                  onClick={handleAddSet}
+                  disabled={!newReps || !newWeight}
+                  className="w-full py-2 border border-primary/20 text-primary rounded-xl text-xs font-bold uppercase hover:bg-primary/5 transition-colors disabled:opacity-50"
+                >
+                  Добавить подход
+                </button>
+
                 <button
                   onClick={handleAddExercise}
-                  disabled={!newName.trim()}
-                  className="w-full py-2 border border-white/10 rounded-xl text-sm hover:bg-white/5 transition-colors disabled:opacity-50"
+                  disabled={!currentExName.trim() || currentSets.length === 0}
+                  className="w-full py-3 bg-white/10 rounded-xl text-sm font-bold hover:bg-white/20 transition-colors disabled:opacity-50"
                 >
-                  Добавить упражнение
+                  Завершить упражнение
                 </button>
               </div>
             </div>
 
             {exercises.length > 0 && (
               <div className="space-y-2 pt-4 border-t border-white/5">
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4">Выполнено</h3>
                 {exercises.map((ex, i) => (
-                  <div key={i} className="flex justify-between items-center py-2 border-b border-white/5 last:border-0">
-                    <span className="font-medium">{ex.name}</span>
-                    <span className="text-muted-foreground text-sm">{ex.sets}х{ex.reps} • {ex.weight}кг</span>
+                  <div key={i} className="bg-white/5 p-4 rounded-xl space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-white">{ex.name}</span>
+                      <button 
+                        onClick={() => setExercises(exercises.filter((_, idx) => idx !== i))}
+                        className="text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {ex.sets.map((s, si) => `${s.reps}x${s.weight}кг`).join(", ")}
+                    </div>
                   </div>
                 ))}
+                
                 <button
                   onClick={handleSaveWorkout}
-                  className="w-full btn-primary py-3 mt-4 flex items-center justify-center gap-2"
+                  className="w-full btn-primary py-4 mt-6 flex items-center justify-center gap-2"
                 >
                   <Check className="w-5 h-5" />
-                  Сохранить тренировку
+                  {editingWorkoutId ? "Обновить тренировку" : "Сохранить тренировку"}
                 </button>
               </div>
             )}
@@ -225,53 +266,8 @@ export default function Sport() {
               </button>
             </div>
 
-            <div className="space-y-6">
-              <select
-                value={selectedEx}
-                onChange={(e) => setSelectedEx(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-lg"
-              >
-                <option value="">Выберите упражнение</option>
-                {allExerciseNames.map(name => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </select>
-
-              {progress ? (
-                <div className="space-y-6 p-6 glass-panel rounded-2xl border-white/5">
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground uppercase tracking-widest text-xs font-bold">Последний вес</span>
-                    <span className="text-2xl font-display font-bold">{progress.lastWeight} кг</span>
-                  </div>
-                  
-                  {progress.oldWeight !== null && (
-                    <>
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-foreground uppercase tracking-widest text-xs font-bold">4 недели назад</span>
-                        <span className="text-2xl font-display font-bold">{progress.oldWeight} кг</span>
-                      </div>
-
-                      <div className="pt-6 border-t border-white/5 flex justify-between items-center">
-                        <span className="text-muted-foreground uppercase tracking-widest text-xs font-bold">Разница</span>
-                        <span className={clsx(
-                          "text-2xl font-display font-bold",
-                          progress.lastWeight - progress.oldWeight >= 0 ? "text-primary" : "text-destructive"
-                        )}>
-                          {progress.lastWeight - progress.oldWeight > 0 ? "+" : ""}{progress.lastWeight - progress.oldWeight} кг
-                        </span>
-                      </div>
-                    </>
-                  )}
-
-                  {progress.oldWeight === null && (
-                    <p className="text-center text-muted-foreground text-sm pt-4 italic">
-                      Недостаточно данных за прошлые 4 недели
-                    </p>
-                  )}
-                </div>
-              ) : selectedEx && (
-                <p className="text-center text-muted-foreground py-10">Нет данных для отображения</p>
-              )}
+            <div className="space-y-6 text-center py-20 text-muted-foreground">
+              <p>Функция прогресса будет обновлена под новую структуру данных</p>
             </div>
           </motion.div>
         ) : (
@@ -297,7 +293,7 @@ export default function Sport() {
                     onClick={() => setExpandedWorkoutId(isExpanded ? null : workout.id)}
                     className={clsx(
                       "p-5 glass-panel rounded-2xl border-white/5 hover:border-white/10 transition-all cursor-pointer",
-                      isExpanded && "border-primary/40 bg-primary/5"
+                      isExpanded && "border-primary/40 bg-primary/5 shadow-lg shadow-primary/5"
                     )}
                   >
                     <div className="flex justify-between items-center">
@@ -309,11 +305,13 @@ export default function Sport() {
                           {new Date(workout.date).toLocaleDateString('ru-RU', { weekday: 'long' })}
                         </p>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <div className="text-right">
-                          <span className="text-primary font-bold">{exList.length}</span>
-                          <span className="text-muted-foreground text-xs ml-1 uppercase tracking-widest">Упр.</span>
-                        </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={(e) => startEditWorkout(e, workout)}
+                          className="p-2 text-muted-foreground hover:text-primary transition-colors"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
                         <button
                           onClick={(e) => handleDeleteWorkout(e, workout.id)}
                           className="p-2 text-muted-foreground hover:text-destructive transition-colors"
@@ -321,6 +319,13 @@ export default function Sport() {
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between">
+                       <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">
+                         {exList.length} упражнений
+                       </span>
+                       {isExpanded ? <ChevronUp className="w-4 h-4 opacity-20" /> : <ChevronDown className="w-4 h-4 opacity-20" />}
                     </div>
 
                     <AnimatePresence>
@@ -331,11 +336,17 @@ export default function Sport() {
                           exit={{ height: 0, opacity: 0 }}
                           className="overflow-hidden"
                         >
-                          <div className="pt-6 mt-6 border-t border-white/5 space-y-3">
+                          <div className="pt-6 mt-4 border-t border-white/5 space-y-4">
                             {exList.map((ex, idx) => (
-                              <div key={idx} className="flex justify-between items-center text-sm">
-                                <span className="font-medium text-foreground">{ex.name}</span>
-                                <span className="text-muted-foreground tabular-nums">{ex.details}</span>
+                              <div key={idx} className="space-y-1">
+                                <p className="font-bold text-sm text-white">{ex.name}</p>
+                                <p className="text-xs text-muted-foreground leading-relaxed">
+                                  {ex.details.split(", ").map((set: string, si: number) => (
+                                    <span key={si} className="inline-block bg-white/5 px-2 py-0.5 rounded mr-1 mb-1">
+                                      {set}
+                                    </span>
+                                  ))}
+                                </p>
                               </div>
                             ))}
                           </div>

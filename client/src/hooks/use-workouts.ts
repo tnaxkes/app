@@ -29,5 +29,15 @@ export function useWorkouts() {
     localStorage.setItem("workouts", JSON.stringify(updated));
   };
 
-  return { workouts, createWorkout, deleteWorkout };
+  const updateWorkout = (id: number, exercises: { name: string; details: string }[], date?: string) => {
+    const updated = workouts.map(w => w.id === id ? {
+      ...w,
+      date: date || w.date,
+      exercises: JSON.stringify(exercises)
+    } : w);
+    setWorkouts(updated);
+    localStorage.setItem("workouts", JSON.stringify(updated));
+  };
+
+  return { workouts, createWorkout, deleteWorkout, updateWorkout };
 }
