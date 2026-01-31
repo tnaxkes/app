@@ -37,3 +37,9 @@ author = "agent"
 task = "shell.exec"
 args = "npm run dev"
 waitForPort = 5000
+
+[userenv]
+
+[userenv.shared]
+VITE_SUPABASE_URL = "https://wxytmqnrejdutiturjsa.supabase.co"
+VITE_SUPABASE_ANON_KEY = "sb_publishable_MdhDu0KBRszZggFM1HyS4w_yCk4xtRq"
