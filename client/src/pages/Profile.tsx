@@ -3,7 +3,6 @@ import { useWorkouts } from "@/hooks/use-workouts";
 import { useWeeks } from "@/hooks/use-weeks";
 import { useUser } from "@/hooks/use-user";
 import { Layout } from "@/components/Layout";
-import AuthPanel from "@/components/AuthPanel";
 import TestWrite from "@/components/TestWrite";
 import { motion } from "framer-motion";
 import { CheckCircle2, Dumbbell, Star, AlertCircle, Check, User as UserIcon } from "lucide-react";
@@ -38,7 +37,6 @@ export default function Profile() {
 
   return (
     <Layout title="Профиль">
-      <AuthPanel />
       <TestWrite />
       <div className="mb-10 flex items-center gap-4">
         <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-primary border border-primary/20">
