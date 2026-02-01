@@ -132,7 +132,6 @@ export default function Focus() {
                 <span className="text-primary font-bold text-sm tracking-tighter">День {checkInCount + (isEditingGoal ? 1 : 0)} / 7</span>
              </div>
           </div>
-          <span className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] block mb-2">тебе достаточно прожить одну хорошую неделю</span>
           <h2 className="text-4xl font-display font-bold leading-[1.1] mb-6 text-white pr-20">{activeWeek.mainGoal}</h2>
           
           {(activeWeek.secondaryGoal1 || activeWeek.secondaryGoal2) && (
