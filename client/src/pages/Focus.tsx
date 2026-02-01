@@ -7,6 +7,8 @@ import { Check, X, Plus, ArrowRight, Target as TargetIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
+import QuickEvents from "@/components/QuickEvents";
+
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
   const { activeWeek, startWeek, saveDailyLog } = useWeeks();
@@ -145,6 +147,8 @@ export default function Focus() {
             </div>
           )}
         </header>
+
+        <QuickEvents />
 
         <section className="mb-12">
           {isEditingGoal ? (

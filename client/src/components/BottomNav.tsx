@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Target, Dumbbell, ClipboardCheck, User } from "lucide-react";
+import { Target, Dumbbell, ClipboardCheck, LayoutDashboard, User } from "lucide-react";
 import { clsx } from "clsx";
 
 export function BottomNav() {
@@ -21,6 +21,11 @@ export function BottomNav() {
         <Link href="/checkin" className={clsx("nav-item", location === "/checkin" && "active")}>
           <ClipboardCheck className="w-6 h-6" strokeWidth={1.5} />
           <span>Тест</span>
+        </Link>
+
+        <Link href="/control" className={clsx("nav-item", location === "/control" && "active")}>
+          <LayoutDashboard className="w-6 h-6" strokeWidth={1.5} />
+          <span>Контроль</span>
         </Link>
         
         <Link href="/profile" className={clsx("nav-item", location === "/profile" && "active")}>
