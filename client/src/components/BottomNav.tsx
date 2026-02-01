@@ -18,11 +18,6 @@ export function BottomNav() {
           <span>Спорт</span>
         </Link>
 
-        <Link href="/checkin" className={clsx("nav-item", location === "/checkin" && "active")}>
-          <ClipboardCheck className="w-6 h-6" strokeWidth={1.5} />
-          <span>Тест</span>
-        </Link>
-
         <Link href="/control" className={clsx("nav-item", location === "/control" && "active")}>
           <LayoutDashboard className="w-6 h-6" strokeWidth={1.5} />
           <span>Контроль</span>
