@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { Layout } from "@/components/Layout";
-import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 
 export default function CheckIn() {
@@ -11,27 +10,28 @@ export default function CheckIn() {
     stress: 5,
     sleep: 5
   });
-  const [texts, setTexts] = useState({
+  const [notes, setNotes] = useState({
     useful: "",
     hindrance: "",
     insight: ""
   });
   const [saved, setSaved] = useState(false);
 
+  const today = new Date().toISOString().split("T")[0];
+
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0];
-    const savedData = localStorage.getItem(`checkin_${today}`);
-    if (savedData) {
-      const parsed = JSON.parse(savedData);
-      setScores(parsed.scores);
-      setTexts(parsed.texts);
+    const allCheckins = JSON.parse(localStorage.getItem("checkins") || "{}");
+    const todayData = allCheckins[today];
+    if (todayData) {
+      setScores(todayData.scores);
+      setNotes(todayData.notes);
     }
-  }, []);
+  }, [today]);
 
   const handleSave = () => {
-    const today = new Date().toISOString().split("T")[0];
-    const payload = { scores, texts, date: today };
-    localStorage.setItem(`checkin_${today}`, JSON.stringify(payload));
+    const allCheckins = JSON.parse(localStorage.getItem("checkins") || "{}");
+    allCheckins[today] = { scores, notes };
+    localStorage.setItem("checkins", JSON.stringify(allCheckins));
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -44,9 +44,9 @@ export default function CheckIn() {
     { key: "sleep", label: "Сон" }
   ];
 
-  const textFields = [
-    { key: "useful", label: "Что полезного сделал?", placeholder: "Твои достижения сегодня..." },
-    { key: "hindrance", label: "Что мешало?", placeholder: "Препятствия или отвлечения..." },
+  const noteFields = [
+    { key: "useful", label: "Что полезного сделал?", placeholder: "Твои достижения..." },
+    { key: "hindrance", label: "Что мешало?", placeholder: "Трудности..." },
     { key: "insight", label: "Инсайт дня", placeholder: "Главная мысль..." }
   ];
 
@@ -55,7 +55,7 @@ export default function CheckIn() {
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground space-y-10 pt-4">
         <header>
           <h1 className="text-4xl font-display font-bold text-white">Тест дня</h1>
-          <p className="text-muted-foreground mt-2">Оцени свое состояние и запиши мысли</p>
+          <p className="text-muted-foreground mt-2 text-sm uppercase tracking-widest">Твое состояние сегодня</p>
         </header>
 
         <section className="space-y-8">
@@ -78,14 +78,14 @@ export default function CheckIn() {
         </section>
 
         <section className="space-y-8">
-          {textFields.map((f) => (
+          {noteFields.map((f) => (
             <div key={f.key} className="space-y-3">
               <label className="text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">{f.label}</label>
               <textarea
-                value={texts[f.key]}
-                onChange={(e) => setTexts(prev => ({ ...prev, [f.key]: e.target.value }))}
+                value={notes[f.key]}
+                onChange={(e) => setNotes(prev => ({ ...prev, [f.key]: e.target.value }))}
                 placeholder={f.placeholder}
-                className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-white resize-none min-h-[100px]"
+                className="w-full bg-white/5 border border-white/10 p-4 rounded-xl focus:outline-none focus:border-primary transition-colors text-white resize-none min-h-[80px]"
               />
             </div>
           ))}
