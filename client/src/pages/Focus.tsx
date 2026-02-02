@@ -7,6 +7,7 @@ import { Check, X, Plus, ArrowRight, Target as TargetIcon, User } from "lucide-r
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
+import { getTodayISO } from "@/data/dataClient";
 
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
@@ -16,7 +17,7 @@ export default function Focus() {
   const [secGoal1, setSecGoal1] = useState("");
   const [secGoal2, setSecGoal2] = useState("");
 
-  const todayDate = new Date().toISOString().split("T")[0];
+  const todayDate = getTodayISO();
   const existingLog = JSON.parse(activeWeek?.dailyLogs || "[]").find((l: any) => l.date === todayDate);
 
   const [dailyGoal, setDailyGoal] = useState(existingLog?.goal || "");

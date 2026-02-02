@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { Layout } from "@/components/Layout";
 import { Activity, BarChart3, History } from "lucide-react";
+import { getTodayISO, listCheckinsLastNDays, listEventsLastNDays, getCheckin } from "@/data/dataClient";
 
 export default function Stats() {
-  const today = new Date().toISOString().split("T")[0];
+  const today = getTodayISO();
 
   const [stats, setStats] = useState({
     todayIndex: null,
@@ -13,21 +14,10 @@ export default function Stats() {
 
   useEffect(() => {
     // Load check-in data
-    const allCheckins = JSON.parse(localStorage.getItem("checkins") || "{}");
+    const last7Checkins = listCheckinsLastNDays(7);
+    const checkInList = last7Checkins.map(c => ({ ...c.payload, date: c.dayISO }));
 
-    // Load stats
-    const checkInList = [];
-    const events = JSON.parse(localStorage.getItem("day_events") || "[]");
-    
-    for (let i = 0; i < 7; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() - i);
-      const dateStr = date.toISOString().split("T")[0];
-      const data = allCheckins[dateStr];
-      if (data) checkInList.push({ ...data, date: dateStr });
-    }
-
-    const tData = allCheckins[today];
+    const tData = getCheckin(today);
     let tOverall = null;
     if (tData && tData.scores) {
       const s = tData.scores;
@@ -51,8 +41,7 @@ export default function Stats() {
       });
     }
 
-    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const recentEvents = events.filter(e => e.ts >= weekAgo);
+    const recentEvents = listEventsLastNDays(7);
     const eventCounts = recentEvents.reduce((acc, e) => {
       acc[e.kind] = (acc[e.kind] || 0) + 1;
       return acc;

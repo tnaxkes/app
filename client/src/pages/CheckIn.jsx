@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/Layout";
 import { Check } from "lucide-react";
 import { clsx } from "clsx";
+import { getTodayISO, getCheckin, saveCheckin } from "@/data/dataClient";
 
 const EMOTIONS = [
   { id: "joy", label: "Радость" },
@@ -38,11 +39,10 @@ export default function CheckIn() {
   const [notes, setNotes] = useState({ helpful: "", draining: "", insight: "", changeIdea: "" });
   
   const [saved, setSaved] = useState(false);
-  const today = new Date().toISOString().split("T")[0];
+  const today = getTodayISO();
 
   useEffect(() => {
-    const allCheckins = JSON.parse(localStorage.getItem("checkins") || "{}");
-    const todayData = allCheckins[today];
+    const todayData = getCheckin(today);
     if (todayData) {
       if (todayData.scores) setScores(todayData.scores);
       if (todayData.emotions) setEmotions(todayData.emotions);
@@ -55,9 +55,7 @@ export default function CheckIn() {
   }, [today]);
 
   const handleSave = () => {
-    const allCheckins = JSON.parse(localStorage.getItem("checkins") || "{}");
-    allCheckins[today] = { scores, emotions, bodyIssues, habits, times, notes, fatigue };
-    localStorage.setItem("checkins", JSON.stringify(allCheckins));
+    saveCheckin(today, { scores, emotions, bodyIssues, habits, times, notes, fatigue });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };

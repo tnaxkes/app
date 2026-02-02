@@ -12,17 +12,17 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { Link } from "wouter";
+import { getTodayISO, loadCheckins } from "@/data/dataClient";
 
 export default function Profile() {
   const [data, setData] = useState({ checkins: {} });
   const [selectedDay, setSelectedDay] = useState(null);
 
   useEffect(() => {
-    const checkins = JSON.parse(localStorage.getItem("checkins") || "{}");
-    setData({ checkins });
+    setData({ checkins: loadCheckins() });
   }, []);
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = getTodayISO();
 
   const getDayOverall = (checkin) => {
     if (!checkin || !checkin.scores) return null;
