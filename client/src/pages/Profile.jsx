@@ -7,9 +7,11 @@ import {
   Calendar, 
   ChevronRight,
   Activity,
-  X
+  X,
+  ArrowLeft
 } from "lucide-react";
 import { clsx } from "clsx";
+import { Link } from "wouter";
 
 export default function Profile() {
   const [data, setData] = useState({ checkins: {} });
@@ -95,8 +97,17 @@ export default function Profile() {
   ];
 
   return (
-    <Layout title="Профиль">
-      <div className="max-w-[420px] mx-auto px-4 pb-24 space-y-6 pt-4">
+    <Layout title="Профиль" showHeader={false}>
+      <div className="max-w-[420px] mx-auto px-4 pb-24 space-y-6 pt-6">
+        {/* Header with Back Button */}
+        <header className="flex items-center gap-4 mb-2">
+          <Link href="/focus">
+            <button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-white transition-all">
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          </Link>
+          <h1 className="text-3xl font-display font-bold text-white">Профиль</h1>
+        </header>
         {/* Card: Сейчас */}
         <div className="glass-panel p-8 rounded-3xl border border-white/5 bg-white/5 text-center relative overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">Сейчас</span>
