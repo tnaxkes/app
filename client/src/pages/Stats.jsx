@@ -1,122 +1,306 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Layout } from "@/components/Layout";
-import { Activity, BarChart3, History } from "lucide-react";
-import { getTodayISO, listCheckinsLastNDays, listEventsLastNDays, getCheckin } from "@/data/dataClient";
+import { 
+  Activity, 
+  ChevronLeft, 
+  ChevronRight, 
+  ArrowUpRight, 
+  ArrowDownRight,
+  Info
+} from "lucide-react";
+import { clsx } from "clsx";
+import { 
+  getTodayISO, 
+  getCheckin, 
+  listCheckinsLastNDays, 
+  listCheckinsInRange 
+} from "@/data/dataClient";
+
+const PERIODS = [
+  { id: "day", label: "День" },
+  { id: "7days", label: "7 дней" },
+  { id: "month", label: "Месяц" },
+  { id: "year", label: "Год" },
+];
 
 export default function Stats() {
-  const today = getTodayISO();
+  const todayISO = getTodayISO();
+  const [period, setPeriod] = useState("7days");
+  const [selectedDay, setSelectedDay] = useState(todayISO);
 
-  const [stats, setStats] = useState({
-    todayIndex: null,
-    weeklyScores: {},
-    eventCounts: {}
-  });
+  // Helper functions
+  const avg = (values) => {
+    const valid = values.filter(v => v !== null && v !== undefined);
+    if (valid.length === 0) return null;
+    return valid.reduce((a, b) => a + b, 0) / valid.length;
+  };
 
-  useEffect(() => {
-    // Load check-in data
-    const last7Checkins = listCheckinsLastNDays(7);
-    const checkInList = last7Checkins.map(c => ({ ...c.payload, date: c.dayISO }));
+  const to100 = (val) => val === null ? null : Math.round(val * 10);
 
-    const tData = getCheckin(today);
-    let tOverall = null;
-    if (tData && tData.scores) {
-      const s = tData.scores;
-      // Simplified index calculation based on core metrics
-      tOverall = (s.energy + s.mood + s.focus + s.satisfaction + (11 - s.stress)) / 5;
+  const calculateOverall = (scores) => {
+    if (!scores) return null;
+    const { energy, mood, focus, sleep, stress } = scores;
+    const vals = [energy, mood, focus, sleep, (11 - (stress || 5))];
+    const a = avg(vals);
+    return a !== null ? Math.round(a * 10) : null;
+  };
+
+  const calculateSpheres = (checkins) => {
+    if (!checkins || checkins.length === 0) return null;
+
+    const productivity = to100(avg(checkins.map(c => 
+      avg([c.payload?.scores?.focusAbility, c.payload?.scores?.goalProgress, c.payload?.scores?.taskControl, (11 - (c.payload?.scores?.startResistance || 5))])
+    )));
+
+    const study = to100(avg(checkins.map(c => 
+      avg([c.payload?.scores?.workProgress, (11 - (c.payload?.scores?.taskDifficulty || 5))])
+    )));
+
+    const body = to100(avg(checkins.map(c => 
+      avg([c.payload?.scores?.bodyFeeling, c.payload?.scores?.bodyTension, (11 - (c.payload?.scores?.painLevel || 1))])
+    )));
+
+    const mental = to100(avg(checkins.map(c => 
+      avg([c.payload?.scores?.mood, c.payload?.scores?.calm, (11 - (c.payload?.scores?.anxiety || 5)), (11 - (c.payload?.scores?.stress || 5))])
+    )));
+
+    const overall = Math.round(avg(checkins.map(c => calculateOverall(c.payload?.scores)).filter(v => v !== null)) || 0);
+
+    return { productivity, study, body, mental, overall };
+  };
+
+  const getPeriodData = () => {
+    let current = [];
+    let previous = [];
+
+    if (period === "day") {
+      const day = getCheckin(selectedDay);
+      current = day ? [{ dayISO: selectedDay, payload: day }] : [];
+      
+      const prevDate = new Date(selectedDay);
+      prevDate.setDate(prevDate.getDate() - 1);
+      const prevISO = prevDate.toISOString().split("T")[0];
+      const prevDay = getCheckin(prevISO);
+      previous = prevDay ? [{ dayISO: prevISO, payload: prevDay }] : [];
+    } else {
+      const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
+      const all = listCheckinsLastNDays(n * 2);
+      current = all.slice(0, n);
+      previous = all.slice(n, n * 2);
     }
 
-    const weeklySums = { energy: 0, mood: 0, focus: 0, sleep: 0, stress: 0 };
-    checkInList.forEach(c => {
-      if (c.scores) {
-        Object.keys(weeklySums).forEach(k => {
-          if (c.scores[k] !== undefined) weeklySums[k] += c.scores[k];
-        });
-      }
-    });
+    return { current, previous };
+  };
+
+  const { current, previous } = getPeriodData();
+  const currentStats = calculateSpheres(current);
+  const prevStats = calculateSpheres(previous);
+
+  const getDelta = (curr, prev) => {
+    if (curr === null || prev === null || curr === 0 || prev === 0) return null;
+    const d = curr - prev;
+    return d > 0 ? `+${d}` : d;
+  };
+
+  const getStatus = (val) => {
+    if (val >= 70) return { label: "ресурс", color: "text-primary" };
+    if (val >= 45) return { label: "норма", color: "text-emerald-400" };
+    return { label: "просадка", color: "text-destructive" };
+  };
+
+  const insights = useMemo(() => {
+    if (!currentStats || current.length === 0) return [];
+    const res = [];
+    const latestScores = current[0]?.payload?.scores || {};
     
-    const weeklyAverages = {};
-    if (checkInList.length > 0) {
-      Object.keys(weeklySums).forEach(k => {
-        weeklyAverages[k] = (weeklySums[k] / checkInList.length).toFixed(1);
-      });
+    const avgSleep = avg(current.map(c => avg([c.payload?.scores?.sleepQuality, c.payload?.scores?.morningRecovery, c.payload?.scores?.sleepAmount])));
+    if (avgSleep !== null && avgSleep < 5.5) {
+      res.push("Сон проседает: завтра упростить день и лечь раньше.");
     }
 
-    const recentEvents = listEventsLastNDays(7);
-    const eventCounts = recentEvents.reduce((acc, e) => {
-      acc[e.kind] = (acc[e.kind] || 0) + 1;
-      return acc;
-    }, {});
+    const avgStress = avg(current.map(c => c.payload?.scores?.stress));
+    const avgMental = avg(current.map(c => avg([c.payload?.scores?.mood, c.payload?.scores?.calm])));
+    if ((avgMental !== null && avgMental < 5.5) || (avgStress !== null && avgStress >= 7)) {
+      res.push("Стресс высокий: добавь паузы, прогулку или разгрузку.");
+    }
 
-    setStats({
-      todayIndex: tOverall ? tOverall.toFixed(1) : null,
-      weeklyScores: weeklyAverages,
-      eventCounts
-    });
-  }, [today]);
+    const avgProd = avg(current.map(c => c.payload?.scores?.focusAbility));
+    const avgProc = avg(current.map(c => c.payload?.scores?.startResistance));
+    if (avgProd !== null && avgProd < 5.5 && avgProc !== null && avgProc >= 7) {
+      res.push("Фокус падает: завтра 1 главная задача + 1 блок глубокого фокуса.");
+    }
+
+    const avgMood = avg(current.map(c => c.payload?.scores?.mood));
+    const avgSocial = avg(current.map(c => c.payload?.scores?.socialQuality));
+    if (avgMood !== null && avgMood < 5.5 && avgSocial !== null && avgSocial < 5.5) {
+      res.push("Настроение просело: запланируй контакт, прогулку или смену обстановки.");
+    }
+
+    if (currentStats.overall && prevStats?.overall && (currentStats.overall - prevStats.overall) >= 5) {
+      res.push(`Прогресс за период: +${currentStats.overall - prevStats.overall} пунктов. Держишь ритм.`);
+    }
+
+    if (res.length === 0) res.push("Данные стабильны: держишь ровный ритм.");
+    return res.slice(0, 4);
+  }, [currentStats, current, prevStats]);
+
+  const changeDay = (delta) => {
+    const d = new Date(selectedDay);
+    d.setDate(d.getDate() + delta);
+    const iso = d.toISOString().split("T")[0];
+    if (iso <= todayISO) {
+      setSelectedDay(iso);
+    }
+  };
+
+  const trendPoints = useMemo(() => {
+    if (period === "day") return [];
+    const limit = period === "year" ? 60 : 30;
+    return current.slice(0, limit).reverse();
+  }, [current, period]);
 
   return (
-    <Layout title="Статистика">
-      <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-4">
-        <div className="space-y-10">
-          <header>
-            <h1 className="text-4xl font-display font-bold text-white">Статистика</h1>
-            <p className="text-muted-foreground mt-2 text-sm uppercase tracking-widest">Аналитика за неделю</p>
-          </header>
-
-          <section>
-            <div className="flex items-center gap-2 text-primary mb-4">
-              <Activity className="w-5 h-5" />
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em]">Состояние сегодня</h3>
-            </div>
-            <div className="glass-panel p-8 rounded-3xl border border-white/5 bg-white/5 text-center">
-              <span className="text-6xl font-display font-bold text-white">
-                {stats.todayIndex || "—"}
+    <Layout title="Статистика" showHeader={false}>
+      <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6 space-y-6">
+        {/* Header & Period Switch */}
+        <header className="space-y-4">
+          <h1 className="text-3xl font-display font-bold text-white">Статистика</h1>
+          <div className="flex bg-white/5 p-1 rounded-xl border border-white/5">
+            {PERIODS.map(p => (
+              <button
+                key={p.id}
+                onClick={() => setPeriod(p.id)}
+                className={clsx(
+                  "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all",
+                  period === p.id ? "bg-white/10 text-white shadow-sm" : "text-muted-foreground hover:text-white"
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          
+          {period === "day" && (
+            <div className="flex items-center justify-between bg-white/5 p-2 rounded-xl border border-white/5">
+              <button 
+                onClick={() => changeDay(-1)}
+                className="p-2 hover:bg-white/10 rounded-lg transition-colors text-muted-foreground hover:text-white"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <span className="text-xs font-bold text-white uppercase tracking-widest">
+                {selectedDay === todayISO ? "Сегодня" : selectedDay}
               </span>
-              <p className="text-muted-foreground text-sm mt-2 uppercase tracking-widest">Общий индекс</p>
+              <button 
+                onClick={() => changeDay(1)}
+                disabled={selectedDay === todayISO}
+                className="p-2 hover:bg-white/10 rounded-lg transition-colors text-muted-foreground hover:text-white disabled:opacity-20"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
             </div>
-          </section>
+          )}
+        </header>
 
-          <section>
-            <div className="flex items-center gap-2 text-primary mb-4">
-              <BarChart3 className="w-5 h-5" />
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em]">Среднее за 7 дней</h3>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: "Энергия", key: "energy" },
-                { label: "Настроение", key: "mood" },
-                { label: "Фокус", key: "focus" },
-                { label: "Стресс", key: "stress" },
-                { label: "Сон", key: "sleep" },
-              ].map(s => (
-                <div key={s.key} className="glass-panel p-4 rounded-2xl border border-white/5 bg-white/5">
-                  <span className="block text-xl font-display font-bold text-white">{stats.weeklyScores[s.key] || "—"}</span>
-                  <span className="text-[10px] uppercase tracking-widest text-muted-foreground">{s.label}</span>
+        {/* Overall Card */}
+        <div className="glass-panel p-8 rounded-3xl border border-white/5 bg-white/5 text-center relative overflow-hidden">
+          {currentStats ? (
+            <>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">Общий индекс</span>
+              <div className="text-7xl font-display font-bold text-white mb-2">{currentStats.overall}</div>
+              <div className={clsx("text-sm font-bold uppercase tracking-widest", getStatus(currentStats.overall).color)}>
+                {getStatus(currentStats.overall).label}
+              </div>
+              {getDelta(currentStats.overall, prevStats?.overall) && (
+                <div className="mt-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
+                  <span>Δ к прошлому:</span>
+                  <span className={clsx(currentStats.overall >= (prevStats?.overall || 0) ? "text-primary" : "text-destructive")}>
+                    {getDelta(currentStats.overall, prevStats?.overall)}
+                  </span>
                 </div>
-              ))}
+              )}
+            </>
+          ) : (
+            <div className="py-8 space-y-4">
+              <p className="text-muted-foreground text-sm">Нет данных за период</p>
+              <button className="text-primary text-[10px] font-bold uppercase tracking-widest border border-primary/20 px-4 py-2 rounded-xl hover:bg-primary/5 transition-colors">
+                Пройти тест дня
+              </button>
             </div>
-          </section>
+          )}
+        </div>
 
-          <section>
-            <div className="flex items-center gap-2 text-primary mb-4">
-              <History className="w-5 h-5" />
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em]">События (7дн)</h3>
+        {/* Spheres Grid */}
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { id: "productivity", label: "Продуктивность" },
+            { id: "study", label: "Учёба" },
+            { id: "body", label: "Тело" },
+            { id: "mental", label: "Ментальное" },
+            { id: "overall", label: "Общее" },
+          ].map(s => {
+            const val = currentStats?.[s.id];
+            const delta = getDelta(val, prevStats?.[s.id]);
+            return (
+              <div key={s.id} className="glass-panel p-5 rounded-2xl border border-white/5 bg-white/5">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-1">{s.label}</span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-display font-bold text-white">{val || "—"}</span>
+                  {delta && (
+                    <span className={clsx("text-[10px] font-bold flex items-center", delta.toString().startsWith('+') ? "text-primary" : "text-destructive")}>
+                      {delta}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Insights */}
+        {insights.length > 0 && (
+          <div className="glass-panel p-6 rounded-2xl border border-white/5 bg-white/5 space-y-4">
+            <div className="flex items-center gap-2 text-primary">
+              <Info className="w-4 h-4" />
+              <h3 className="text-[10px] font-bold uppercase tracking-widest">Что следует</h3>
             </div>
             <div className="space-y-3">
-              {[
-                { label: "Фокус", key: "focus" },
-                { label: "Прокрастинация", key: "procrastination" },
-                { label: "Стресс", key: "stress" },
-                { label: "Полезное", key: "useful" },
-              ].map(e => (
-                <div key={e.key} className="flex items-center justify-between p-4 rounded-2xl border border-white/5 bg-white/5">
-                  <span className="text-sm font-bold uppercase tracking-widest text-white">{e.label}</span>
-                  <span className="text-primary font-bold text-xl">{stats.eventCounts[e.key] || 0}</span>
-                </div>
+              {insights.map((text, i) => (
+                <p key={i} className="text-sm text-white leading-relaxed border-l-2 border-primary/20 pl-4">{text}</p>
               ))}
             </div>
-          </section>
-        </div>
+          </div>
+        )}
+
+        {/* Trend Bar Chart */}
+        {trendPoints.length > 0 && (
+          <div className="glass-panel p-6 rounded-2xl border border-white/5 bg-white/5 space-y-6">
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд индекса</h3>
+            <div className="space-y-2">
+              {trendPoints.map((p, i) => {
+                const score = calculateOverall(p.payload?.scores);
+                return (
+                  <div key={p.dayISO} className="flex items-center gap-3">
+                    <span className="text-[8px] font-mono text-muted-foreground w-16 uppercase">
+                      {p.dayISO.split('-').slice(1).join('/')}
+                    </span>
+                    <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
+                      <motion.div 
+                        initial={{ width: 0 }}
+                        animate={{ width: `${score || 0}%` }}
+                        className={clsx(
+                          "h-full transition-all duration-500",
+                          (score || 0) >= 70 ? "bg-primary" : (score || 0) >= 45 ? "bg-emerald-500" : "bg-destructive"
+                        )}
+                      />
+                    </div>
+                    <span className="text-[8px] font-bold text-white w-4 text-right">{score || 0}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </Layout>
   );
