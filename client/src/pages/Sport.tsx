@@ -168,7 +168,14 @@ export default function Sport() {
           {/* Decorative background glow */}
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-primary/10 blur-[60px] rounded-full pointer-events-none" />
           
-          <div className="relative p-5">
+          <div 
+            className="relative p-5 cursor-pointer"
+            onClick={() => {
+              if (!isEditingPlan) {
+                setIsCollapsed(!isCollapsed);
+              }
+            }}
+          >
             <div className="flex justify-between items-center mb-4">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20">
@@ -181,17 +188,12 @@ export default function Sport() {
               </div>
               
               <div className="flex items-center gap-2">
-                <button 
-                  onClick={() => setIsCollapsed(!isCollapsed)} 
-                  className="w-8 h-8 rounded-lg bg-white/5 text-muted-foreground hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
-                  title={isCollapsed ? "Развернуть" : "Свернуть"}
-                >
-                  {isCollapsed ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
-                </button>
-
                 {isEditingPlan ? (
                   <button 
-                    onClick={savePlan} 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      savePlan();
+                    }} 
                     className="h-8 px-3 rounded-lg bg-primary text-black flex items-center gap-2 hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 text-[10px] font-bold uppercase tracking-widest"
                   >
                     <Save className="w-3.5 h-3.5" />
@@ -199,7 +201,8 @@ export default function Sport() {
                   </button>
                 ) : (
                   <button 
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setIsEditingPlan(true);
                       setIsCollapsed(false);
                     }} 
