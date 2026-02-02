@@ -64,9 +64,15 @@ export default function Stats() {
       avg([c.payload?.scores?.mood, c.payload?.scores?.calm, (11 - (c.payload?.scores?.anxiety || 5)), (11 - (c.payload?.scores?.stress || 5))])
     )));
 
+    const sleep = to100(avg(checkins.map(c => 
+      avg([c.payload?.scores?.sleepQuality, c.payload?.scores?.morningRecovery, c.payload?.scores?.sleepAmount])
+    )));
+
+    const stress = to100(avg(checkins.map(c => (11 - (c.payload?.scores?.stress || 5)))));
+
     const overall = Math.round(avg(checkins.map(c => calculateOverall(c.payload?.scores)).filter(v => v !== null)) || 0);
 
-    return { productivity, study, body, mental, overall };
+    return { productivity, study, body, mental, sleep, stress, overall };
   };
 
   const getPeriodData = () => {
@@ -143,6 +149,41 @@ export default function Stats() {
     if (res.length === 0) res.push("Данные стабильны: держишь ровный ритм.");
     return res.slice(0, 4);
   }, [currentStats, current, prevStats]);
+
+  const comparisonData = useMemo(() => {
+    if (!currentStats || !prevStats) return null;
+    
+    const metrics = [
+      { id: "overall", label: "Общее" },
+      { id: "productivity", label: "Продуктивность" },
+      { id: "study", label: "Учёба" },
+      { id: "body", label: "Тело" },
+      { id: "mental", label: "Ментальное" },
+      { id: "sleep", label: "Сон" },
+      { id: "stress", label: "Стресс (инверс)" },
+    ];
+
+    const deltas = metrics.map(m => {
+      const curr = currentStats[m.id];
+      const prev = prevStats[m.id];
+      if (curr === null || prev === null) return null;
+      const points = curr - prev;
+      const percent = prev !== 0 ? Math.round((points / prev) * 100) : null;
+      return { ...m, points, percent, curr, prev };
+    }).filter(Boolean);
+
+    const sorted = [...deltas].sort((a, b) => b.points - a.points);
+    const topImprovements = sorted.filter(d => d.points > 0).slice(0, 3);
+    const topDeclines = [...sorted].reverse().filter(d => d.points < 0).slice(0, 3);
+
+    const summaries = deltas.filter(d => Math.abs(d.points) >= 3).slice(0, 5).map(d => {
+      const sign = d.points > 0 ? "+" : "";
+      const percText = d.percent !== null ? ` (${sign}${d.percent}%)` : "";
+      return `${d.label}: ${sign}${d.points} пунктов${percText}`;
+    });
+
+    return { summaries, topImprovements, topDeclines };
+  }, [currentStats, prevStats]);
 
   const changeDay = (delta) => {
     const d = new Date(selectedDay);
@@ -274,6 +315,55 @@ export default function Stats() {
               {insights.map((text, i) => (
                 <p key={i} className="text-sm text-white leading-relaxed border-l-2 border-primary/20 pl-4">{text}</p>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* Comparison Block */}
+        {period !== "day" && comparisonData && (
+          <div className="glass-panel p-6 rounded-2xl border border-white/5 bg-white/5 space-y-6">
+            <div className="flex items-center gap-2 text-emerald-400">
+              <Activity className="w-4 h-4" />
+              <h3 className="text-[10px] font-bold uppercase tracking-widest">Сравнение</h3>
+            </div>
+            
+            {comparisonData.summaries.length > 0 ? (
+              <div className="space-y-2">
+                {comparisonData.summaries.map((text, i) => (
+                  <p key={i} className="text-xs text-muted-foreground">{text}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Нет значимых изменений за период.</p>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 pt-2">
+              <div className="space-y-3">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-primary flex items-center gap-1">
+                  <ArrowUpRight className="w-3 h-3" /> Улучшилось
+                </span>
+                <div className="space-y-2">
+                  {comparisonData.topImprovements.length > 0 ? comparisonData.topImprovements.map(d => (
+                    <div key={d.id} className="flex flex-col">
+                      <span className="text-xs text-white">{d.label}</span>
+                      <span className="text-[10px] font-mono text-primary">+{d.points}</span>
+                    </div>
+                  )) : <span className="text-xs text-muted-foreground">—</span>}
+                </div>
+              </div>
+              <div className="space-y-3">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-destructive flex items-center gap-1">
+                  <ArrowDownRight className="w-3 h-3" /> Просело
+                </span>
+                <div className="space-y-2">
+                  {comparisonData.topDeclines.length > 0 ? comparisonData.topDeclines.map(d => (
+                    <div key={d.id} className="flex flex-col">
+                      <span className="text-xs text-white">{d.label}</span>
+                      <span className="text-[10px] font-mono text-destructive">{d.points}</span>
+                    </div>
+                  )) : <span className="text-xs text-muted-foreground">—</span>}
+                </div>
+              </div>
             </div>
           </div>
         )}
