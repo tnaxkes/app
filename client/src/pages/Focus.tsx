@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useWeeks } from "@/hooks/use-weeks";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, ArrowRight, Target as TargetIcon } from "lucide-react";
+import { Check, X, Plus, ArrowRight, Target as TargetIcon, User } from "lucide-react";
+import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
@@ -127,10 +128,15 @@ export default function Focus() {
     <Layout title="Фокус">
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground">
         <header className="mb-12 relative">
-          <div className="absolute top-0 right-0">
-             <div className="bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
-                <span className="text-primary font-bold text-sm tracking-tighter">День {checkInCount + (isEditingGoal ? 1 : 0)} / 7</span>
-             </div>
+          <div className="flex justify-between items-start mb-6">
+            <Link href="/profile">
+              <button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/30 transition-all">
+                <User className="w-5 h-5" />
+              </button>
+            </Link>
+            <div className="bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
+               <span className="text-primary font-bold text-sm tracking-tighter">День {checkInCount + (isEditingGoal ? 1 : 0)} / 7</span>
+            </div>
           </div>
           <h2 className="text-4xl font-display font-bold leading-[1.1] mb-6 text-white pr-20">{activeWeek.mainGoal}</h2>
           

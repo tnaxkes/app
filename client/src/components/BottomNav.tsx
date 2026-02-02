@@ -20,12 +20,7 @@ export function BottomNav() {
 
         <Link href="/control" className={clsx("nav-item", location === "/control" && "active")}>
           <LayoutDashboard className="w-6 h-6" strokeWidth={1.5} />
-          <span>Контроль</span>
-        </Link>
-        
-        <Link href="/profile" className={clsx("nav-item", location === "/profile" && "active")}>
-          <User className="w-6 h-6" strokeWidth={1.5} />
-          <span>Профиль</span>
+          <span>Статистика</span>
         </Link>
       </div>
     </nav>

@@ -4,7 +4,7 @@ import { Check, Activity, BarChart3, History, ClipboardCheck, LayoutDashboard } 
 import { clsx } from "clsx";
 
 export default function Control() {
-  const [activeTab, setActiveTab] = useState("test"); // "test" or "stats"
+  const [activeTab, setActiveTab] = useState("stats"); // "test" or "stats"
   const [scores, setScores] = useState({
     energy: 5, sleep: 5, sleepQuality: 5,
     mood: 5, stress: 5, anxiety: 5, calm: 5,
