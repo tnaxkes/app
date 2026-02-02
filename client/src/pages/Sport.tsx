@@ -22,7 +22,7 @@ export default function Sport() {
   // Plan state
   const [plan, setPlan] = useState("");
   const [isEditingPlan, setIsEditingPlan] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
 
   useEffect(() => {
     const savedPlan = localStorage.getItem("workout_plan") || "";
