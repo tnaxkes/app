@@ -127,20 +127,22 @@ export default function Focus() {
   return (
     <Layout title="Фокус" showHeader={false}>
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6">
-        <header className="mb-12 relative flex flex-col items-end">
-          <Link href="/profile">
-            <button className="w-16 h-16 rounded-[2rem] bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/30 transition-all mb-6 shadow-2xl shadow-black/40 group">
-              <User className="w-8 h-8 group-hover:scale-110 transition-transform" />
-            </button>
-          </Link>
+        <header className="mb-12 relative">
+          <div className="flex items-center justify-between mb-2">
+            <h1 className="text-5xl font-display font-bold text-white">Фокус</h1>
+            <Link href="/profile">
+              <button className="w-16 h-16 rounded-[2rem] bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/30 transition-all shadow-2xl shadow-black/40 group">
+                <User className="w-8 h-8 group-hover:scale-110 transition-transform" />
+              </button>
+            </Link>
+          </div>
           
           <div className="w-full">
-            <div className="mb-2">
+            <div className="mb-8">
                <div className="inline-flex bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
                   <span className="text-primary font-bold text-sm tracking-tighter uppercase">День {checkInCount + (isEditingGoal ? 1 : 0)} / 7</span>
                </div>
             </div>
-            <h1 className="text-5xl font-display font-bold mb-8 text-white">Фокус</h1>
             <h2 className="text-4xl font-display font-bold leading-[1.1] mb-6 text-white/90">{activeWeek.mainGoal}</h2>
           </div>
           
