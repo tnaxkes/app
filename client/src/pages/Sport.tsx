@@ -41,6 +41,7 @@ export default function Sport() {
   
   // Current exercise being added
   const [currentExName, setCurrentExName] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [currentSets, setCurrentSets] = useState<ExerciseSet[]>([]);
   const [newReps, setNewReps] = useState("");
   const [newWeight, setNewWeight] = useState("");
@@ -284,14 +285,50 @@ export default function Sport() {
                 />
               </div>
 
-              <div className="space-y-4 p-4 bg-white/5 rounded-xl border border-white/5">
+              <div className="space-y-4 p-4 bg-white/5 rounded-xl border border-white/5 relative">
                 <h3 className="text-sm font-bold uppercase tracking-widest">Упражнение</h3>
-                <input
-                  value={currentExName}
-                  onChange={(e) => setCurrentExName(e.target.value)}
-                  placeholder="Название упражнения"
-                  className="input-minimal"
-                />
+                <div className="relative">
+                  <input
+                    value={currentExName}
+                    onChange={(e) => {
+                      setCurrentExName(e.target.value);
+                      setShowSuggestions(true);
+                    }}
+                    onFocus={() => setShowSuggestions(true)}
+                    placeholder="Название упражнения"
+                    className="input-minimal w-full"
+                  />
+                  
+                  <AnimatePresence>
+                    {showSuggestions && currentExName.trim() && allExerciseNames.filter(name => 
+                      name.toLowerCase().includes(currentExName.toLowerCase()) && 
+                      name.toLowerCase() !== currentExName.toLowerCase()
+                    ).length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        className="absolute z-50 left-0 right-0 mt-2 bg-black border border-white/10 rounded-xl shadow-2xl overflow-hidden divide-y divide-white/5"
+                      >
+                        {allExerciseNames
+                          .filter(name => name.toLowerCase().includes(currentExName.toLowerCase()) && name.toLowerCase() !== currentExName.toLowerCase())
+                          .slice(0, 5)
+                          .map((name) => (
+                            <button
+                              key={name}
+                              onClick={() => {
+                                setCurrentExName(name);
+                                setShowSuggestions(false);
+                              }}
+                              className="w-full text-left px-4 py-3 text-sm hover:bg-primary/10 hover:text-primary transition-colors text-white/70"
+                            >
+                              {name}
+                            </button>
+                          ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
                 
                 {currentSets.length > 0 && (
                   <div className="space-y-2 py-2">
@@ -330,7 +367,10 @@ export default function Sport() {
                 </button>
 
                 <button
-                  onClick={handleAddExercise}
+                  onClick={() => {
+                    handleAddExercise();
+                    setShowSuggestions(false);
+                  }}
                   disabled={!currentExName.trim() || currentSets.length === 0}
                   className="w-full py-3 bg-white/10 rounded-xl text-sm font-bold hover:bg-white/20 transition-colors disabled:opacity-50"
                 >
