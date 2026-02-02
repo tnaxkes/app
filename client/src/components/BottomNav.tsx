@@ -27,11 +27,6 @@ export function BottomNav() {
           <LayoutDashboard className="w-6 h-6" strokeWidth={1.5} />
           <span>Статистика</span>
         </Link>
-
-        <Link href="/profile" className={clsx("nav-item flex-1", location === "/profile" && "active")}>
-          <User className="w-6 h-6" strokeWidth={1.5} />
-          <span>Профиль</span>
-        </Link>
       </div>
     </nav>
   );
