@@ -1,0 +1,164 @@
+Расширь и переработай экран "Тест дня" (src/pages/CheckIn.jsx), сделав глубокий тест состояния дня.
+Без Supabase, все данные сохраняй в localStorage.
+
+СТРУКТУРА ЭКРАНА
+Разбей тест на секции с заголовками, минималистичный тёмный UI.
+
+1) Сон и восстановление
+Шкалы 1–10:
+- sleepAmount
+- sleepQuality
+- morningRecovery
+Бинарно:
+- wokeAtNight
+- hardToFallAsleep
+- phoneBeforeSleep
+Время:
+- sleepTime (HH:MM)
+- wakeTime (HH:MM)
+
+2) Энергия в течение дня
+Шкалы 1–10:
+- energyMorning
+- energyDay
+- energyEvening
+Бинарно:
+- energyDrop
+- energySpike
+Чекбоксы (массив):
+- fatigue
+- sleepiness
+- overstimulation
+
+3) Физическое состояние
+Шкалы 1–10:
+- bodyFeeling
+- bodyTension
+- painLevel
+- mobility
+Чекбоксы:
+- head
+- neck
+- back
+- legs
+- stomach
+
+4) Ментальное состояние
+Шкалы 1–10:
+- mood
+- stress
+- anxiety
+- calm
+- mentalClarity
+- emotionalStability
+Бинарно:
+- overloadFeeling
+- controlFeeling
+
+5) Фокус и внимание
+Шкалы 1–10:
+- focusAbility
+- attentionStability
+- distractionLevel
+- focusDepth
+Бинарно:
+- deepFocusSession
+- taskSwitching
+
+6) Прокрастинация и сопротивление
+Шкалы 1–10:
+- startResistance
+- avoidance
+- delayImpulse
+Бинарно:
+- postponedImportant
+- pseudoBusyness
+
+7) Продуктивность и результат
+Шкалы 1–10:
+- goalProgress
+- dayEfficiency
+- taskControl
+- completionFeeling
+Бинарно:
+- mainTaskDone
+- dayMovedForward
+
+8) Работа / учёба
+Шкалы 1–10:
+- workProgress
+- taskDifficulty
+- resultSatisfaction
+Бинарно:
+- growthFeeling
+- stuckFeeling
+
+9) Социальное состояние
+Шкалы 1–10:
+- socialQuality
+- supportFeeling
+- loneliness
+- emotionalCloseness
+Бинарно:
+- meaningfulContact
+- conflict
+
+10) Эмоции дня (multi-select)
+- joy
+- interest
+- irritation
+- anger
+- sadness
+- gratitude
+- inspiration
+- emptiness
+
+11) Поведение и привычки
+Бинарно:
+- physicalActivity
+- walk
+- alcohol
+- overeating
+- meditation
+Шкалы 1–10:
+- nutritionQuality
+- selfCare
+
+12) Смысл и оценка дня
+Шкалы 1–10:
+- daySatisfaction
+- meaningFeeling
+- ownershipFeeling
+- repeatDayDesire
+
+13) Рефлексия (короткий текст)
+- helpful
+- draining
+- insight
+- changeIdea
+
+СОХРАНЕНИЕ
+При нажатии "Сохранить":
+- сохраняй данные в localStorage
+- ключ "checkins"
+- формат:
+{
+  "YYYY-MM-DD": {
+    scores: { все шкалы и бинарные значения },
+    emotions: [массив],
+    bodyIssues: [массив],
+    habits: { ... },
+    times: { sleepTime, wakeTime },
+    notes: { helpful, draining, insight, changeIdea }
+  }
+}
+
+ЗАГРУЗКА
+При открытии экрана:
+- если за сегодня данные есть — заполняй все поля
+
+ТРЕБОВАНИЯ
+- код устойчивый (если нет данных — не ломаться)
+- аккуратные секции, без перегрузки
+- ничего не ломай в других экранах
+- навигацию не меняй
