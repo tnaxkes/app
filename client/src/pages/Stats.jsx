@@ -153,6 +153,12 @@ export default function Stats() {
     }
   };
 
+  const formatDate = (iso) => {
+    if (iso === todayISO) return "Сегодня";
+    const d = new Date(iso);
+    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  };
+
   const trendPoints = useMemo(() => {
     if (period === "day") return [];
     const limit = period === "year" ? 60 : 30;
@@ -189,7 +195,7 @@ export default function Stats() {
                 <ChevronLeft className="w-5 h-5" />
               </button>
               <span className="text-xs font-bold text-white uppercase tracking-widest">
-                {selectedDay === todayISO ? "Сегодня" : selectedDay}
+                {formatDate(selectedDay)}
               </span>
               <button 
                 onClick={() => changeDay(1)}
@@ -279,10 +285,12 @@ export default function Stats() {
             <div className="space-y-2">
               {trendPoints.map((p, i) => {
                 const score = calculateOverall(p.payload?.scores);
+                const d = new Date(p.dayISO);
+                const ruDate = d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
                 return (
                   <div key={p.dayISO} className="flex items-center gap-3">
                     <span className="text-[8px] font-mono text-muted-foreground w-16 uppercase">
-                      {p.dayISO.split('-').slice(1).join('/')}
+                      {ruDate}
                     </span>
                     <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
                       <div 
