@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useWorkouts } from "@/hooks/use-workouts";
 import { Layout } from "@/components/Layout";
-import { Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp, ClipboardList, Save } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
@@ -18,6 +18,20 @@ interface Exercise {
 export default function Sport() {
   const { workouts, createWorkout, deleteWorkout, updateWorkout } = useWorkouts();
   const [activeTab, setActiveTab] = useState<"history" | "adding" | "progress">("history");
+  
+  // Plan state
+  const [plan, setPlan] = useState("");
+  const [isEditingPlan, setIsEditingPlan] = useState(false);
+
+  useEffect(() => {
+    const savedPlan = localStorage.getItem("workout_plan") || "";
+    setPlan(savedPlan);
+  }, []);
+
+  const savePlan = () => {
+    localStorage.setItem("workout_plan", plan);
+    setIsEditingPlan(false);
+  };
   
   // Workout creation/editing state
   const [editingWorkoutId, setEditingWorkoutId] = useState<number | null>(null);
@@ -118,7 +132,7 @@ export default function Sport() {
 
   return (
     <Layout title="Спорт">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-display font-bold">Тренировки</h1>
         {activeTab === "history" && (
           <div className="flex gap-2">
@@ -137,6 +151,51 @@ export default function Sport() {
             </button>
           </div>
         )}
+      </div>
+
+      {/* Workout Plan Panel */}
+      <div className="mb-8">
+        <div className={clsx(
+          "glass-panel rounded-2xl border-white/5 transition-all overflow-hidden",
+          isEditingPlan ? "p-4 bg-white/10" : "p-3 bg-white/5"
+        )}>
+          <div className="flex justify-between items-center mb-2 px-1">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="w-3.5 h-3.5 text-primary" />
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">План</span>
+            </div>
+            {isEditingPlan ? (
+              <button onClick={savePlan} className="text-primary hover:text-white transition-colors">
+                <Save className="w-4 h-4" />
+              </button>
+            ) : (
+              <button onClick={() => setIsEditingPlan(true)} className="text-muted-foreground hover:text-white transition-colors">
+                <Edit2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          
+          {isEditingPlan ? (
+            <textarea
+              value={plan}
+              onChange={(e) => setPlan(e.target.value)}
+              placeholder="Введите план тренировок..."
+              className="w-full bg-transparent border-0 focus:ring-0 text-sm text-white resize-none min-h-[80px] p-1 placeholder:text-white/10"
+              autoFocus
+            />
+          ) : (
+            <div 
+              className="px-1 cursor-pointer min-h-[1.5rem]" 
+              onClick={() => setIsEditingPlan(true)}
+            >
+              {plan ? (
+                <p className="text-xs text-white/60 leading-relaxed whitespace-pre-wrap">{plan}</p>
+              ) : (
+                <p className="text-[10px] text-white/20 italic">Нажмите, чтобы добавить план...</p>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <AnimatePresence mode="wait">
