@@ -42,13 +42,13 @@ export const listCheckinsInRange = (fromISO, toISO) => {
 
 export const loadEvents = () => {
   try {
-    const data = localStorage.getItem("events");
+    const data = localStorage.getItem("day_events");
     if (!data) return [];
     const parsed = JSON.parse(data);
     if (!Array.isArray(parsed)) throw new Error("Invalid format");
     return parsed;
   } catch (e) {
-    localStorage.setItem("events", "[]");
+    localStorage.setItem("day_events", "[]");
     return [];
   }
 };
@@ -56,7 +56,7 @@ export const loadEvents = () => {
 export const addEvent = (event) => {
   const events = loadEvents();
   events.push({ ...event, ts: event.ts || Date.now() });
-  localStorage.setItem("events", JSON.stringify(events));
+  localStorage.setItem("day_events", JSON.stringify(events));
 };
 
 export const listEventsLastNDays = (n) => {
