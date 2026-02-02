@@ -129,8 +129,8 @@ export default function Focus() {
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground">
         <header className="mb-12 relative flex flex-col items-end">
           <Link href="/profile">
-            <button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/30 transition-all mb-4">
-              <User className="w-5 h-5" />
+            <button className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/30 transition-all mb-4 shadow-lg shadow-black/20">
+              <User className="w-6 h-6" />
             </button>
           </Link>
           
