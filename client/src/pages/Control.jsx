@@ -2,9 +2,17 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/Layout";
 import { Check, Activity, BarChart3, History, ClipboardCheck, LayoutDashboard } from "lucide-react";
 import { clsx } from "clsx";
+import { useLocation } from "wouter";
 
 export default function Control() {
-  const [activeTab, setActiveTab] = useState("stats"); // "test" or "stats"
+  const [location] = useLocation();
+  const searchParams = new URLSearchParams(window.location.search);
+  const tabParam = searchParams.get('tab') || 'stats';
+  const [activeTab, setActiveTab] = useState(tabParam);
+
+  useEffect(() => {
+    setActiveTab(tabParam);
+  }, [tabParam]);
   const [scores, setScores] = useState({
     energy: 5, sleep: 5, sleepQuality: 5,
     mood: 5, stress: 5, anxiety: 5, calm: 5,
@@ -156,32 +164,8 @@ export default function Control() {
   ];
 
   return (
-    <Layout title="Контроль">
+    <Layout title={activeTab === 'test' ? "Тест дня" : "Статистика"}>
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-4">
-        {/* Tab Switcher */}
-        <div className="flex bg-white/5 p-1 rounded-2xl border border-white/5 mb-8">
-          <button
-            onClick={() => setActiveTab("test")}
-            className={clsx(
-              "flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all",
-              activeTab === "test" ? "bg-primary text-black" : "text-muted-foreground hover:text-white"
-            )}
-          >
-            <ClipboardCheck className="w-4 h-4" />
-            Тест
-          </button>
-          <button
-            onClick={() => setActiveTab("stats")}
-            className={clsx(
-              "flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all",
-              activeTab === "stats" ? "bg-primary text-black" : "text-muted-foreground hover:text-white"
-            )}
-          >
-            <LayoutDashboard className="w-4 h-4" />
-            Статистика
-          </button>
-        </div>
-
         {activeTab === "test" ? (
           <div className="space-y-12">
             <header>
