@@ -55,7 +55,7 @@ export default function Sport() {
     if (exercises.length > 0) {
       const exerciseData = exercises.map(ex => ({
         name: ex.name,
-        details: ex.sets.map(s => `${s.reps}@${s.weight}кг`).join(", ")
+        details: ex.sets.map(s => `${s.reps}x${s.weight}кг`).join(", ")
       }));
 
       if (editingWorkoutId) {
@@ -86,7 +86,9 @@ export default function Sport() {
     
     const parsedExs = JSON.parse(workout.exercises).map((ex: any) => {
       const sets = ex.details.split(", ").map((s: string) => {
-        const [reps, rest] = s.split("@");
+        // Handle both "@" and "x" as separators
+        const separator = s.includes("@") ? "@" : "x";
+        const [reps, rest] = s.split(separator);
         const weight = rest.replace("кг", "");
         return { reps, weight };
       });
