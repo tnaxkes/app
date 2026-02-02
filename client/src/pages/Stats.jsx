@@ -285,13 +285,12 @@ export default function Stats() {
                       {p.dayISO.split('-').slice(1).join('/')}
                     </span>
                     <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
-                      <motion.div 
-                        initial={{ width: 0 }}
-                        animate={{ width: `${score || 0}%` }}
+                      <div 
                         className={clsx(
                           "h-full transition-all duration-500",
                           (score || 0) >= 70 ? "bg-primary" : (score || 0) >= 45 ? "bg-emerald-500" : "bg-destructive"
                         )}
+                        style={{ width: `${score || 0}%` }}
                       />
                     </div>
                     <span className="text-[8px] font-bold text-white w-4 text-right">{score || 0}</span>
