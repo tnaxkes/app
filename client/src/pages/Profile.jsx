@@ -101,7 +101,7 @@ export default function Profile() {
       <div className="max-w-[420px] mx-auto px-4 pb-24 space-y-6 pt-6">
         {/* Header with Back Button */}
         <header className="flex items-center gap-4 mb-2">
-          <Link href="/focus">
+          <Link href="/">
             <button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-white transition-all">
               <ArrowLeft className="w-5 h-5" />
             </button>

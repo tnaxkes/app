@@ -11,7 +11,7 @@ import Profile from "@/pages/Profile";
 import Stats from "@/pages/Stats";
 import CheckIn from "@/pages/CheckIn";
 import { Layout } from "@/components/Layout";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, User } from "lucide-react";
 
 function Registration() {
   const { registerUser } = useUser();
@@ -56,9 +56,15 @@ function Registration() {
 
 function Router() {
   const { userName } = useUser();
+  const [location] = useLocation();
 
   if (!userName) {
     return <Registration />;
+  }
+
+  // Handle virtual profile tab
+  if (location === "/profile") {
+    return <Profile />;
   }
 
   return (
@@ -67,7 +73,6 @@ function Router() {
       <Route path="/sport" component={Sport} />
       <Route path="/checkin" component={CheckIn} />
       <Route path="/stats" component={Stats} />
-      <Route path="/profile" component={Profile} />
       <Route component={NotFound} />
     </Switch>
   );
