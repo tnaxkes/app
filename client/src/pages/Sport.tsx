@@ -155,47 +155,76 @@ export default function Sport() {
 
       {/* Workout Plan Panel */}
       <div className="mb-8">
-        <div className={clsx(
-          "glass-panel rounded-2xl border-white/5 transition-all overflow-hidden",
-          isEditingPlan ? "p-4 bg-white/10" : "p-3 bg-white/5"
-        )}>
-          <div className="flex justify-between items-center mb-2 px-1">
-            <div className="flex items-center gap-2">
-              <ClipboardList className="w-3.5 h-3.5 text-primary" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">План</span>
-            </div>
-            {isEditingPlan ? (
-              <button onClick={savePlan} className="text-primary hover:text-white transition-colors">
-                <Save className="w-4 h-4" />
-              </button>
-            ) : (
-              <button onClick={() => setIsEditingPlan(true)} className="text-muted-foreground hover:text-white transition-colors">
-                <Edit2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+        <motion.div 
+          layout
+          className={clsx(
+            "relative group overflow-hidden rounded-3xl transition-all duration-500",
+            isEditingPlan 
+              ? "bg-white/10 border border-white/20 shadow-2xl shadow-primary/10" 
+              : "bg-gradient-to-br from-white/5 to-transparent border border-white/5 hover:border-primary/20 hover:bg-white/10"
+          )}
+        >
+          {/* Decorative background glow */}
+          <div className="absolute -top-24 -right-24 w-48 h-48 bg-primary/10 blur-[60px] rounded-full pointer-events-none" />
           
-          {isEditingPlan ? (
-            <textarea
-              value={plan}
-              onChange={(e) => setPlan(e.target.value)}
-              placeholder="Введите план тренировок..."
-              className="w-full bg-transparent border-0 focus:ring-0 text-sm text-white resize-none min-h-[80px] p-1 placeholder:text-white/10"
-              autoFocus
-            />
-          ) : (
-            <div 
-              className="px-1 cursor-pointer min-h-[1.5rem]" 
-              onClick={() => setIsEditingPlan(true)}
-            >
-              {plan ? (
-                <p className="text-xs text-white/60 leading-relaxed whitespace-pre-wrap">{plan}</p>
+          <div className="relative p-5">
+            <div className="flex justify-between items-center mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20">
+                  <ClipboardList className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary/60 block leading-none mb-1">Тренировочный</span>
+                  <span className="text-xs font-bold uppercase tracking-widest text-white leading-none">План недели</span>
+                </div>
+              </div>
+              
+              {isEditingPlan ? (
+                <button 
+                  onClick={savePlan} 
+                  className="w-10 h-10 rounded-xl bg-primary text-black flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
+                >
+                  <Save className="w-5 h-5" />
+                </button>
               ) : (
-                <p className="text-[10px] text-white/20 italic">Нажмите, чтобы добавить план...</p>
+                <button 
+                  onClick={() => setIsEditingPlan(true)} 
+                  className="w-8 h-8 rounded-lg bg-white/5 text-muted-foreground hover:text-white hover:bg-white/10 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
-          )}
-        </div>
+            
+            {isEditingPlan ? (
+              <textarea
+                value={plan}
+                onChange={(e) => setPlan(e.target.value)}
+                placeholder="Расскажите о своих целях на эту неделю..."
+                className="w-full bg-black/20 rounded-2xl border border-white/10 focus:border-primary/50 focus:ring-0 text-sm text-white resize-none min-h-[120px] p-4 placeholder:text-white/10 transition-all font-light leading-relaxed"
+                autoFocus
+              />
+            ) : (
+              <div 
+                className="cursor-pointer group/content" 
+                onClick={() => setIsEditingPlan(true)}
+              >
+                {plan ? (
+                  <div className="relative">
+                    <p className="text-sm text-white/80 leading-relaxed whitespace-pre-wrap font-light pl-1">
+                      {plan}
+                    </p>
+                    <div className="absolute -left-3 top-0 bottom-0 w-1 bg-primary/30 rounded-full opacity-0 group-hover/content:opacity-100 transition-opacity" />
+                  </div>
+                ) : (
+                  <div className="py-4 text-center border-2 border-dashed border-white/5 rounded-2xl hover:border-primary/20 transition-colors">
+                    <p className="text-xs text-white/20 font-medium tracking-wide uppercase">Нажмите, чтобы составить план</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </motion.div>
       </div>
 
       <AnimatePresence mode="wait">
