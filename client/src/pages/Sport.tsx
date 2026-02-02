@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useWorkouts } from "@/hooks/use-workouts";
 import { Layout } from "@/components/Layout";
-import { Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp, ClipboardList, Save } from "lucide-react";
+import { Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp, ClipboardList, Save, Maximize2, Minimize2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
@@ -22,6 +22,7 @@ export default function Sport() {
   // Plan state
   const [plan, setPlan] = useState("");
   const [isEditingPlan, setIsEditingPlan] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   useEffect(() => {
     const savedPlan = localStorage.getItem("workout_plan") || "";
@@ -179,49 +180,73 @@ export default function Sport() {
                 </div>
               </div>
               
-              {isEditingPlan ? (
+              <div className="flex items-center gap-2">
                 <button 
-                  onClick={savePlan} 
-                  className="w-10 h-10 rounded-xl bg-primary text-black flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
+                  onClick={() => setIsCollapsed(!isCollapsed)} 
+                  className="w-8 h-8 rounded-lg bg-white/5 text-muted-foreground hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
+                  title={isCollapsed ? "Развернуть" : "Свернуть"}
                 >
-                  <Save className="w-5 h-5" />
+                  {isCollapsed ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
                 </button>
-              ) : (
-                <button 
-                  onClick={() => setIsEditingPlan(true)} 
-                  className="w-8 h-8 rounded-lg bg-white/5 text-muted-foreground hover:text-white hover:bg-white/10 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            
-            {isEditingPlan ? (
-              <textarea
-                value={plan}
-                onChange={(e) => setPlan(e.target.value)}
-                placeholder="Расскажите о своих целях на эту неделю..."
-                className="w-full bg-black/20 rounded-2xl border border-white/10 focus:border-primary/50 focus:ring-0 text-sm text-white resize-none min-h-[120px] p-4 placeholder:text-white/10 transition-all font-light leading-relaxed"
-                autoFocus
-              />
-            ) : (
-              <div 
-                className="cursor-pointer group/content" 
-                onClick={() => setIsEditingPlan(true)}
-              >
-                {plan ? (
-                  <div className="relative">
-                    <p className="text-sm text-white/80 leading-relaxed whitespace-pre-wrap font-light pl-1">
-                      {plan}
-                    </p>
-                    <div className="absolute -left-3 top-0 bottom-0 w-1 bg-primary/30 rounded-full opacity-0 group-hover/content:opacity-100 transition-opacity" />
-                  </div>
+
+                {isEditingPlan ? (
+                  <button 
+                    onClick={savePlan} 
+                    className="h-8 px-3 rounded-lg bg-primary text-black flex items-center gap-2 hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20 text-[10px] font-bold uppercase tracking-widest"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    Сохранить
+                  </button>
                 ) : (
-                  <div className="py-4 text-center border-2 border-dashed border-white/5 rounded-2xl hover:border-primary/20 transition-colors">
-                    <p className="text-xs text-white/20 font-medium tracking-wide uppercase">Нажмите, чтобы составить план</p>
-                  </div>
+                  <button 
+                    onClick={() => {
+                      setIsEditingPlan(true);
+                      setIsCollapsed(false);
+                    }} 
+                    className="h-8 px-3 rounded-lg bg-white/5 text-muted-foreground hover:text-white hover:bg-white/10 flex items-center gap-2 transition-all text-[10px] font-bold uppercase tracking-widest"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    Изменить
+                  </button>
                 )}
               </div>
+            </div>
+            
+            {!isCollapsed && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                {isEditingPlan ? (
+                  <textarea
+                    value={plan}
+                    onChange={(e) => setPlan(e.target.value)}
+                    placeholder="Расскажите о своих целях на эту неделю..."
+                    className="w-full bg-black/20 rounded-2xl border border-white/10 focus:border-primary/50 focus:ring-0 text-sm text-white resize-none min-h-[120px] p-4 placeholder:text-white/10 transition-all font-light leading-relaxed"
+                    autoFocus
+                  />
+                ) : (
+                  <div 
+                    className="cursor-pointer group/content" 
+                    onClick={() => setIsEditingPlan(true)}
+                  >
+                    {plan ? (
+                      <div className="relative">
+                        <p className="text-sm text-white/80 leading-relaxed whitespace-pre-wrap font-light pl-1">
+                          {plan}
+                        </p>
+                        <div className="absolute -left-3 top-0 bottom-0 w-1 bg-primary/30 rounded-full opacity-0 group-hover/content:opacity-100 transition-opacity" />
+                      </div>
+                    ) : (
+                      <div className="py-4 text-center border-2 border-dashed border-white/5 rounded-2xl hover:border-primary/20 transition-colors">
+                        <p className="text-xs text-white/20 font-medium tracking-wide uppercase">Нажмите, чтобы составить план</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </motion.div>
             )}
           </div>
         </motion.div>
