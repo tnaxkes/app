@@ -18,14 +18,18 @@ export function BottomNav() {
           <span>Спорт</span>
         </Link>
 
-        <Link href="/control?tab=test" className={clsx("nav-item", location === "/control" && new URLSearchParams(window.location.search).get('tab') === 'test' && "active")}>
-          <ClipboardCheck className="w-6 h-6" strokeWidth={1.5} />
-          <span>Тест</span>
+        <Link href="/control?tab=test">
+          <button className={clsx("nav-item w-full", location === "/control" && new URLSearchParams(window.location.search).get('tab') === 'test' && "active")}>
+            <ClipboardCheck className="w-6 h-6" strokeWidth={1.5} />
+            <span>Тест</span>
+          </button>
         </Link>
 
-        <Link href="/control?tab=stats" className={clsx("nav-item", location === "/control" && (new URLSearchParams(window.location.search).get('tab') === 'stats' || !new URLSearchParams(window.location.search).get('tab')) && "active")}>
-          <LayoutDashboard className="w-6 h-6" strokeWidth={1.5} />
-          <span>Статистика</span>
+        <Link href="/control?tab=stats">
+          <button className={clsx("nav-item w-full", location === "/control" && (new URLSearchParams(window.location.search).get('tab') === 'stats' || !new URLSearchParams(window.location.search).get('tab')) && "active")}>
+            <LayoutDashboard className="w-6 h-6" strokeWidth={1.5} />
+            <span>Статистика</span>
+          </button>
         </Link>
       </div>
     </nav>

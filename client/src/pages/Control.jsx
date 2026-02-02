@@ -11,8 +11,11 @@ export default function Control() {
   const [activeTab, setActiveTab] = useState(tabParam);
 
   useEffect(() => {
-    setActiveTab(tabParam);
-  }, [tabParam]);
+    // Force state update when search params change
+    const params = new URLSearchParams(window.location.search);
+    const newTab = params.get('tab') || 'stats';
+    setActiveTab(newTab);
+  }, [window.location.search]);
   const [scores, setScores] = useState({
     energy: 5, sleep: 5, sleepQuality: 5,
     mood: 5, stress: 5, anxiety: 5, calm: 5,
