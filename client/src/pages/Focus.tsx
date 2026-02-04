@@ -20,11 +20,8 @@ export default function Focus() {
   const todayDate = getTodayISO();
   const existingLog = JSON.parse(activeWeek?.dailyLogs || "[]").find((l: any) => l.date === todayDate);
 
-  const [dailyGoal, setDailyGoal] = useState(existingLog?.goal || "");
-  const [dailyStatus, setDailyStatus] = useState(existingLog?.status || "");
-  const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
-  const [isSelectingStatus, setIsSelectingStatus] = useState(false);
-  const [isEditingGoal, setIsEditingGoal] = useState(!existingLog?.goal);
+    const stage = existingLog?.stage || 0;
+    const [dailyStage, setDailyStage] = useState(stage);
 
   const handleSaveGoal = () => {
     if (activeWeek && activeWeek.active && dailyGoal.trim()) {
@@ -32,22 +29,26 @@ export default function Focus() {
         date: todayDate,
         goal: dailyGoal.trim(),
         status: dailyStatus || 'в процессе',
-        blocker: dailyBlocker || 'ничего'
+        blocker: dailyBlocker || 'ничего',
+        stage: dailyStage
       });
       setIsEditingGoal(false);
     }
   };
 
-  const handleSaveStatus = (status: string, blocker: string = 'ничего') => {
+  const handleSaveStatus = (status: string, blocker: string = 'ничего', stageVal?: number) => {
     if (activeWeek && activeWeek.active) {
+      const finalStage = stageVal !== undefined ? stageVal : dailyStage;
       saveDailyLog(activeWeek.id, {
         date: todayDate,
         goal: dailyGoal,
         status: status,
-        blocker: blocker
+        blocker: blocker,
+        stage: finalStage
       });
       setDailyStatus(status);
       setDailyBlocker(blocker);
+      setDailyStage(finalStage);
       setIsSelectingStatus(false);
     }
   };
@@ -217,6 +218,29 @@ export default function Focus() {
                   {dailyGoal}
                 </p>
 
+                {/* Progress Stages */}
+                <div className="mt-8 space-y-3">
+                  <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                    <span>Прогресс</span>
+                    <span>{dailyStage * 25}%</span>
+                  </div>
+                  <div className="flex gap-1.5 h-1.5">
+                    {[1, 2, 3, 4].map((s) => (
+                      <div 
+                        key={s}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSaveStatus(dailyStatus || 'в процессе', dailyBlocker, s);
+                        }}
+                        className={clsx(
+                          "flex-1 rounded-full transition-all duration-300 cursor-pointer hover:scale-y-150",
+                          s <= dailyStage ? "bg-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]" : "bg-white/10"
+                        )}
+                      />
+                    ))}
+                  </div>
+                </div>
+
                 {dailyStatus && dailyStatus !== 'в процессе' && (
                   <div className="mt-6 flex items-center gap-3">
                     <span className={clsx(
@@ -278,9 +302,28 @@ export default function Focus() {
                   
                   <div className="space-y-6 pt-6 border-t border-white/5">
                     <div className="space-y-4">
+                      <div className="flex justify-between items-center px-2">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Стадия выполнения</span>
+                        <span className="text-primary font-bold">{dailyStage * 25}%</span>
+                      </div>
+                      <div className="flex gap-2 h-3">
+                        {[1, 2, 3, 4].map((s) => (
+                          <button 
+                            key={s}
+                            onClick={() => setDailyStage(s)}
+                            className={clsx(
+                              "flex-1 rounded-lg transition-all",
+                              s <= dailyStage ? "bg-primary" : "bg-white/10"
+                            )}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
                       <button
-                        onClick={() => {}} // This UI structure implies selection then reason
-                        className="w-full p-6 rounded-2xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-500 font-bold text-xl pointer-events-none"
+                        onClick={() => handleSaveStatus('частично', dailyBlocker, dailyStage)}
+                        className="w-full p-6 rounded-2xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-500 font-bold text-xl"
                       >
                         Частично
                       </button>
