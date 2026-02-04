@@ -13,7 +13,7 @@ export function useWeeks() {
 
   const activeWeek = weeks.find((w) => w.active);
 
-  const saveDailyLog = (weekId: number, log: { date: string; goal: string; status: string; blocker: string }) => {
+  const saveDailyLog = (weekId: number, log: { date: string; goal: string; status: string; blocker: string; stage?: number }) => {
     const updatedWeeks = weeks.map(w => {
       if (w.id === weekId) {
         const logs = JSON.parse(w.dailyLogs || "[]") as any[];

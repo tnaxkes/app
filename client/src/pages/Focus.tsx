@@ -20,8 +20,13 @@ export default function Focus() {
   const todayDate = getTodayISO();
   const existingLog = JSON.parse(activeWeek?.dailyLogs || "[]").find((l: any) => l.date === todayDate);
 
-    const stage = existingLog?.stage || 0;
-    const [dailyStage, setDailyStage] = useState(stage);
+  const [dailyGoal, setDailyGoal] = useState(existingLog?.goal || "");
+  const [dailyStatus, setDailyStatus] = useState(existingLog?.status || "");
+  const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
+  const [isSelectingStatus, setIsSelectingStatus] = useState(false);
+  const [isEditingGoal, setIsEditingGoal] = useState(!existingLog?.goal);
+  const stage = existingLog?.stage || 0;
+  const [dailyStage, setDailyStage] = useState(stage);
 
   const handleSaveGoal = () => {
     if (activeWeek && activeWeek.active && dailyGoal.trim()) {
@@ -37,20 +42,19 @@ export default function Focus() {
   };
 
   const handleSaveStatus = (status: string, blocker: string = 'ничего', stageVal?: number) => {
-    if (activeWeek && activeWeek.active) {
-      const finalStage = stageVal !== undefined ? stageVal : dailyStage;
-      saveDailyLog(activeWeek.id, {
-        date: todayDate,
-        goal: dailyGoal,
-        status: status,
-        blocker: blocker,
-        stage: finalStage
-      });
-      setDailyStatus(status);
-      setDailyBlocker(blocker);
-      setDailyStage(finalStage);
-      setIsSelectingStatus(false);
-    }
+    const finalStage = stageVal !== undefined ? stageVal : dailyStage;
+    const finalStatus = stageVal === 4 ? 'сделал' : (stageVal && stageVal > 0 ? 'частично' : status);
+    saveDailyLog(activeWeek.id, {
+      date: todayDate,
+      goal: dailyGoal,
+      status: finalStatus,
+      blocker: blocker,
+      stage: finalStage
+    });
+    setDailyStatus(finalStatus);
+    setDailyBlocker(blocker);
+    setDailyStage(finalStage);
+    setIsSelectingStatus(false);
   };
 
   const handleStartWeek = (e: React.FormEvent) => {
