@@ -37,40 +37,82 @@ export default function Stats() {
 
   const to100 = (val) => val === null ? null : Math.round(val * 10);
 
-  const calculateOverall = (scores) => {
-    if (!scores) return null;
-    const { energy, mood, focus, sleep, stress } = scores;
-    const vals = [energy, mood, focus, sleep, (11 - (stress || 5))];
+  const calculateOverall = (payload) => {
+    if (!payload) return null;
+    const scores = payload.scores || payload;
+    const energyVal = scores.energy || payload.energy?.day || payload.energy?.morning;
+    const moodVal = scores.mood || payload.mental?.mood;
+    const focusVal = scores.focus || payload.focus?.ability;
+    const sleepVal = scores.sleep || payload.sleep?.quality;
+    const stressVal = scores.stress || payload.mental?.stress || 5;
+    const vals = [energyVal, moodVal, focusVal, sleepVal, (11 - stressVal)].filter(v => v !== undefined);
     const a = avg(vals);
     return a !== null ? Math.round(a * 10) : null;
+  };
+
+  const getVal = (p, oldKey, newPath) => {
+    if (p?.scores?.[oldKey] !== undefined) return p.scores[oldKey];
+    const keys = newPath.split(".");
+    let val = p;
+    for (const k of keys) { val = val?.[k]; }
+    return val;
   };
 
   const calculateSpheres = (checkins) => {
     if (!checkins || checkins.length === 0) return null;
 
-    const productivity = to100(avg(checkins.map(c => 
-      avg([c.payload?.scores?.focusAbility, c.payload?.scores?.goalProgress, c.payload?.scores?.taskControl, (11 - (c.payload?.scores?.startResistance || 5))])
-    )));
+    const productivity = to100(avg(checkins.map(c => {
+      const p = c.payload;
+      return avg([
+        getVal(p, "focusAbility", "focus.ability"),
+        getVal(p, "goalProgress", "productivity.goalProgress"),
+        getVal(p, "taskControl", "productivity.taskControl"),
+        (11 - (getVal(p, "startResistance", "procrastination.resistance") || 5))
+      ]);
+    })));
 
-    const study = to100(avg(checkins.map(c => 
-      avg([c.payload?.scores?.workProgress, (11 - (c.payload?.scores?.taskDifficulty || 5))])
-    )));
+    const study = to100(avg(checkins.map(c => {
+      const p = c.payload;
+      return avg([
+        getVal(p, "workProgress", "work.progress"),
+        (11 - (getVal(p, "taskDifficulty", "work.difficulty") || 5))
+      ]);
+    })));
 
-    const body = to100(avg(checkins.map(c => 
-      avg([c.payload?.scores?.bodyFeeling, c.payload?.scores?.bodyTension, (11 - (c.payload?.scores?.painLevel || 1))])
-    )));
+    const body = to100(avg(checkins.map(c => {
+      const p = c.payload;
+      return avg([
+        getVal(p, "bodyFeeling", "physical.bodyFeeling"),
+        getVal(p, "bodyTension", "physical.tension"),
+        (11 - (getVal(p, "painLevel", "physical.painLevel") || 1))
+      ]);
+    })));
 
-    const mental = to100(avg(checkins.map(c => 
-      avg([c.payload?.scores?.mood, c.payload?.scores?.calm, (11 - (c.payload?.scores?.anxiety || 5)), (11 - (c.payload?.scores?.stress || 5))])
-    )));
+    const mental = to100(avg(checkins.map(c => {
+      const p = c.payload;
+      return avg([
+        getVal(p, "mood", "mental.mood"),
+        getVal(p, "calm", "mental.calm"),
+        (11 - (getVal(p, "anxiety", "mental.anxiety") || 5)),
+        (11 - (getVal(p, "stress", "mental.stress") || 5))
+      ]);
+    })));
 
-    const sleep = to100(avg(checkins.map(c => 
-      avg([c.payload?.scores?.sleepQuality, c.payload?.scores?.morningRecovery, c.payload?.scores?.sleepAmount])
-    )));
+    const sleep = to100(avg(checkins.map(c => {
+      const p = c.payload;
+      return avg([
+        getVal(p, "sleepQuality", "sleep.quality"),
+        getVal(p, "morningRecovery", "sleep.recovery"),
+        getVal(p, "sleepAmount", "sleep.hours")
+      ]);
+    })));
 
-    const stress = to100(avg(checkins.map(c => (11 - (c.payload?.scores?.stress || 5)))));
+    const stress = to100(avg(checkins.map(c => {
+      const p = c.payload;
+      return (11 - (getVal(p, "stress", "mental.stress") || 5));
+    })));
 
-    const overall = Math.round(avg(checkins.map(c => calculateOverall(c.payload?.scores)).filter(v => v !== null)) || 0);
+    const overall = Math.round(avg(checkins.map(c => calculateOverall(c.payload)).filter(v => v !== null)) || 0);
 
     return { productivity, study, body, mental, sleep, stress, overall };
   };
@@ -117,27 +159,29 @@ export default function Stats() {
   const insights = useMemo(() => {
     if (!currentStats || current.length === 0) return [];
     const res = [];
-    const latestScores = current[0]?.payload?.scores || {};
     
-    const avgSleep = avg(current.map(c => avg([c.payload?.scores?.sleepQuality, c.payload?.scores?.morningRecovery, c.payload?.scores?.sleepAmount])));
+    const avgSleep = avg(current.map(c => {
+      const p = c.payload;
+      return avg([getVal(p, "sleepQuality", "sleep.quality"), getVal(p, "morningRecovery", "sleep.recovery"), getVal(p, "sleepAmount", "sleep.hours")]);
+    }));
     if (avgSleep !== null && avgSleep < 5.5) {
       res.push("Сон проседает: завтра упростить день и лечь раньше.");
     }
 
-    const avgStress = avg(current.map(c => c.payload?.scores?.stress));
-    const avgMental = avg(current.map(c => avg([c.payload?.scores?.mood, c.payload?.scores?.calm])));
+    const avgStress = avg(current.map(c => getVal(c.payload, "stress", "mental.stress")));
+    const avgMental = avg(current.map(c => avg([getVal(c.payload, "mood", "mental.mood"), getVal(c.payload, "calm", "mental.calm")])));
     if ((avgMental !== null && avgMental < 5.5) || (avgStress !== null && avgStress >= 7)) {
       res.push("Стресс высокий: добавь паузы, прогулку или разгрузку.");
     }
 
-    const avgProd = avg(current.map(c => c.payload?.scores?.focusAbility));
-    const avgProc = avg(current.map(c => c.payload?.scores?.startResistance));
+    const avgProd = avg(current.map(c => getVal(c.payload, "focusAbility", "focus.ability")));
+    const avgProc = avg(current.map(c => getVal(c.payload, "startResistance", "procrastination.resistance")));
     if (avgProd !== null && avgProd < 5.5 && avgProc !== null && avgProc >= 7) {
       res.push("Фокус падает: завтра 1 главная задача + 1 блок глубокого фокуса.");
     }
 
-    const avgMood = avg(current.map(c => c.payload?.scores?.mood));
-    const avgSocial = avg(current.map(c => c.payload?.scores?.socialQuality));
+    const avgMood = avg(current.map(c => getVal(c.payload, "mood", "mental.mood")));
+    const avgSocial = avg(current.map(c => getVal(c.payload, "socialQuality", "social.quality")));
     if (avgMood !== null && avgMood < 5.5 && avgSocial !== null && avgSocial < 5.5) {
       res.push("Настроение просело: запланируй контакт, прогулку или смену обстановки.");
     }
@@ -374,7 +418,7 @@ export default function Stats() {
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд индекса</h3>
             <div className="space-y-2">
               {trendPoints.map((p, i) => {
-                const score = calculateOverall(p.payload?.scores);
+                const score = calculateOverall(p.payload);
                 const d = new Date(p.dayISO);
                 const ruDate = d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
                 return (
