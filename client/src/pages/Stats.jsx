@@ -1,19 +1,18 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Layout } from "@/components/Layout";
-import { 
-  Activity, 
-  ChevronLeft, 
-  ChevronRight, 
-  ArrowUpRight, 
+import {
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpRight,
   ArrowDownRight,
-  Info
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { clsx } from "clsx";
-import { 
-  getTodayISO, 
-  getCheckin, 
-  listCheckinsLastNDays, 
-  listCheckinsInRange 
+import {
+  getTodayISO,
+  getCheckin,
+  listCheckinsInRange,
 } from "@/data/dataClient";
 
 const PERIODS = [
@@ -23,131 +22,181 @@ const PERIODS = [
   { id: "year", label: "Год" },
 ];
 
+const avg = (values) => {
+  const valid = (values || []).filter(
+    (v) => v !== null && v !== undefined && !Number.isNaN(v)
+  );
+  if (valid.length === 0) return null;
+  return valid.reduce((a, b) => a + b, 0) / valid.length;
+};
+
+const to100 = (v) => (v === null ? null : Math.round(v * 10));
+
+const gv = (p, oldKey, newPath) => {
+  if (p?.scores?.[oldKey] !== undefined) return p.scores[oldKey];
+  const keys = newPath.split(".");
+  let val = p;
+  for (const k of keys) val = val?.[k];
+  return val !== undefined ? val : null;
+};
+
+const overallDay = (p) => {
+  if (!p) return null;
+  const energy =
+    gv(p, "energy", "energy.day") ?? gv(p, "energy", "energy.morning");
+  const mood = gv(p, "mood", "mental.mood");
+  const focus = gv(p, "focus", "focus.ability") ?? gv(p, "focusAbility", "focus.ability");
+  const sleep = gv(p, "sleep", "sleep.quality") ?? gv(p, "sleepQuality", "sleep.quality");
+  const stress = gv(p, "stress", "mental.stress") ?? 5;
+  const vals = [energy, mood, focus, sleep, 10 - stress].filter(
+    (v) => v !== null && v !== undefined
+  );
+  const a = avg(vals);
+  return a !== null ? Math.round(a * 10) : null;
+};
+
+const sphereCalc = (checkins) => {
+  if (!checkins || checkins.length === 0) return null;
+
+  const productivity = to100(
+    avg(
+      checkins.map((c) => {
+        const p = c.payload;
+        return avg([
+          gv(p, "focusAbility", "focus.ability"),
+          gv(p, "goalProgress", "productivity.goalProgress"),
+          gv(p, "taskControl", "productivity.taskControl"),
+          (() => {
+            const r = gv(p, "startResistance", "procrastination.resistance");
+            return r !== null ? 10 - r : null;
+          })(),
+        ]);
+      })
+    )
+  );
+
+  const mental = to100(
+    avg(
+      checkins.map((c) => {
+        const p = c.payload;
+        return avg([
+          gv(p, "mood", "mental.mood"),
+          gv(p, "calm", "mental.calm"),
+          (() => {
+            const a = gv(p, "anxiety", "mental.anxiety");
+            return a !== null ? 10 - a : null;
+          })(),
+          (() => {
+            const s = gv(p, "stress", "mental.stress");
+            return s !== null ? 10 - s : null;
+          })(),
+        ]);
+      })
+    )
+  );
+
+  const sleep = to100(
+    avg(
+      checkins.map((c) => {
+        const p = c.payload;
+        return avg([
+          gv(p, "sleepQuality", "sleep.quality"),
+          gv(p, "morningRecovery", "sleep.recovery"),
+          gv(p, "sleepAmount", "sleep.hours"),
+        ]);
+      })
+    )
+  );
+
+  const body = to100(
+    avg(
+      checkins.map((c) => {
+        const p = c.payload;
+        return avg([
+          gv(p, "bodyFeeling", "physical.bodyFeeling"),
+          gv(p, "activity", "physical.mobility"),
+          (() => {
+            const t = gv(p, "bodyTension", "physical.tension");
+            return t !== null ? 10 - t : null;
+          })(),
+        ]);
+      })
+    )
+  );
+
+  const social = to100(
+    avg(
+      checkins.map((c) => {
+        const p = c.payload;
+        return avg([
+          gv(p, "socialQuality", "social.quality"),
+          gv(p, "supportFeeling", "social.support"),
+          (() => {
+            const l = gv(p, "loneliness", "social.loneliness");
+            return l !== null ? 10 - l : null;
+          })(),
+        ]);
+      })
+    )
+  );
+
+  const overall = Math.round(
+    avg(checkins.map((c) => overallDay(c.payload)).filter((v) => v !== null)) ||
+      0
+  );
+
+  return { productivity, mental, sleep, body, social, overall };
+};
+
 export default function Stats() {
   const todayISO = getTodayISO();
   const [period, setPeriod] = useState("7days");
   const [selectedDay, setSelectedDay] = useState(todayISO);
+  const [trendOpen, setTrendOpen] = useState(false);
 
-  // Helper functions
-  const avg = (values) => {
-    const valid = values.filter(v => v !== null && v !== undefined);
-    if (valid.length === 0) return null;
-    return valid.reduce((a, b) => a + b, 0) / valid.length;
+  const isoShift = (iso, days) => {
+    const d = new Date(iso);
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split("T")[0];
   };
 
-  const to100 = (val) => val === null ? null : Math.round(val * 10);
-
-  const calculateOverall = (payload) => {
-    if (!payload) return null;
-    const scores = payload.scores || payload;
-    const energyVal = scores.energy || payload.energy?.day || payload.energy?.morning;
-    const moodVal = scores.mood || payload.mental?.mood;
-    const focusVal = scores.focus || payload.focus?.ability;
-    const sleepVal = scores.sleep || payload.sleep?.quality;
-    const stressVal = scores.stress || payload.mental?.stress || 5;
-    const vals = [energyVal, moodVal, focusVal, sleepVal, (11 - stressVal)].filter(v => v !== undefined);
-    const a = avg(vals);
-    return a !== null ? Math.round(a * 10) : null;
-  };
-
-  const getVal = (p, oldKey, newPath) => {
-    if (p?.scores?.[oldKey] !== undefined) return p.scores[oldKey];
-    const keys = newPath.split(".");
-    let val = p;
-    for (const k of keys) { val = val?.[k]; }
-    return val;
-  };
-
-  const calculateSpheres = (checkins) => {
-    if (!checkins || checkins.length === 0) return null;
-
-    const productivity = to100(avg(checkins.map(c => {
-      const p = c.payload;
-      return avg([
-        getVal(p, "focusAbility", "focus.ability"),
-        getVal(p, "goalProgress", "productivity.goalProgress"),
-        getVal(p, "taskControl", "productivity.taskControl"),
-        (11 - (getVal(p, "startResistance", "procrastination.resistance") || 5))
-      ]);
-    })));
-
-    const study = to100(avg(checkins.map(c => {
-      const p = c.payload;
-      return avg([
-        getVal(p, "workProgress", "work.progress"),
-        (11 - (getVal(p, "taskDifficulty", "work.difficulty") || 5))
-      ]);
-    })));
-
-    const body = to100(avg(checkins.map(c => {
-      const p = c.payload;
-      return avg([
-        getVal(p, "bodyFeeling", "physical.bodyFeeling"),
-        getVal(p, "bodyTension", "physical.tension"),
-        (11 - (getVal(p, "painLevel", "physical.painLevel") || 1))
-      ]);
-    })));
-
-    const mental = to100(avg(checkins.map(c => {
-      const p = c.payload;
-      return avg([
-        getVal(p, "mood", "mental.mood"),
-        getVal(p, "calm", "mental.calm"),
-        (11 - (getVal(p, "anxiety", "mental.anxiety") || 5)),
-        (11 - (getVal(p, "stress", "mental.stress") || 5))
-      ]);
-    })));
-
-    const sleep = to100(avg(checkins.map(c => {
-      const p = c.payload;
-      return avg([
-        getVal(p, "sleepQuality", "sleep.quality"),
-        getVal(p, "morningRecovery", "sleep.recovery"),
-        getVal(p, "sleepAmount", "sleep.hours")
-      ]);
-    })));
-
-    const stress = to100(avg(checkins.map(c => {
-      const p = c.payload;
-      return (11 - (getVal(p, "stress", "mental.stress") || 5));
-    })));
-
-    const overall = Math.round(avg(checkins.map(c => calculateOverall(c.payload)).filter(v => v !== null)) || 0);
-
-    return { productivity, study, body, mental, sleep, stress, overall };
-  };
-
-  const getPeriodData = () => {
-    let current = [];
-    let previous = [];
+  const { current, previous, currentStats, prevStats } = useMemo(() => {
+    let cur = [];
+    let prev = [];
 
     if (period === "day") {
-      const day = getCheckin(selectedDay);
-      current = day ? [{ dayISO: selectedDay, payload: day }] : [];
-      
-      const prevDate = new Date(selectedDay);
-      prevDate.setDate(prevDate.getDate() - 1);
-      const prevISO = prevDate.toISOString().split("T")[0];
-      const prevDay = getCheckin(prevISO);
-      previous = prevDay ? [{ dayISO: prevISO, payload: prevDay }] : [];
+      const d = getCheckin(selectedDay);
+      cur = d ? [{ dayISO: selectedDay, payload: d }] : [];
+      const yISO = isoShift(selectedDay, -1);
+      const y = getCheckin(yISO);
+      prev = y ? [{ dayISO: yISO, payload: y }] : [];
     } else {
-      const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
-      const all = listCheckinsLastNDays(n * 2);
-      current = all.slice(0, n);
-      previous = all.slice(n, n * 2);
+      const n =
+        period === "7days" ? 7 : period === "month" ? 30 : 365;
+      const curTo = todayISO;
+      const curFrom = isoShift(todayISO, -(n - 1));
+      const prevTo = isoShift(curFrom, -1);
+      const prevFrom = isoShift(prevTo, -(n - 1));
+      cur = listCheckinsInRange(curFrom, curTo);
+      prev = listCheckinsInRange(prevFrom, prevTo);
     }
 
-    return { current, previous };
+    return {
+      current: cur,
+      previous: prev,
+      currentStats: sphereCalc(cur),
+      prevStats: sphereCalc(prev),
+    };
+  }, [period, selectedDay, todayISO]);
+
+  const delta = (curr, prev) => {
+    if (curr === null || prev === null) return null;
+    return curr - prev;
   };
 
-  const { current, previous } = getPeriodData();
-  const currentStats = calculateSpheres(current);
-  const prevStats = calculateSpheres(previous);
-
-  const getDelta = (curr, prev) => {
-    if (curr === null || prev === null || curr === 0 || prev === 0) return null;
-    const d = curr - prev;
-    return d > 0 ? `+${d}` : d;
+  const deltaPct = (curr, prev) => {
+    if (curr === null || prev === null || prev === 0) return null;
+    return Math.round(((curr - prev) / prev) * 100);
   };
 
   const getStatus = (val) => {
@@ -156,136 +205,149 @@ export default function Stats() {
     return { label: "просадка", color: "text-destructive" };
   };
 
-  const insights = useMemo(() => {
-    if (!currentStats || current.length === 0) return [];
-    const res = [];
-    
-    const avgSleep = avg(current.map(c => {
-      const p = c.payload;
-      return avg([getVal(p, "sleepQuality", "sleep.quality"), getVal(p, "morningRecovery", "sleep.recovery"), getVal(p, "sleepAmount", "sleep.hours")]);
-    }));
-    if (avgSleep !== null && avgSleep < 5.5) {
-      res.push("Сон проседает: завтра упростить день и лечь раньше.");
-    }
-
-    const avgStress = avg(current.map(c => getVal(c.payload, "stress", "mental.stress")));
-    const avgMental = avg(current.map(c => avg([getVal(c.payload, "mood", "mental.mood"), getVal(c.payload, "calm", "mental.calm")])));
-    if ((avgMental !== null && avgMental < 5.5) || (avgStress !== null && avgStress >= 7)) {
-      res.push("Стресс высокий: добавь паузы, прогулку или разгрузку.");
-    }
-
-    const avgProd = avg(current.map(c => getVal(c.payload, "focusAbility", "focus.ability")));
-    const avgProc = avg(current.map(c => getVal(c.payload, "startResistance", "procrastination.resistance")));
-    if (avgProd !== null && avgProd < 5.5 && avgProc !== null && avgProc >= 7) {
-      res.push("Фокус падает: завтра 1 главная задача + 1 блок глубокого фокуса.");
-    }
-
-    const avgMood = avg(current.map(c => getVal(c.payload, "mood", "mental.mood")));
-    const avgSocial = avg(current.map(c => getVal(c.payload, "socialQuality", "social.quality")));
-    if (avgMood !== null && avgMood < 5.5 && avgSocial !== null && avgSocial < 5.5) {
-      res.push("Настроение просело: запланируй контакт, прогулку или смену обстановки.");
-    }
-
-    if (currentStats.overall && prevStats?.overall && (currentStats.overall - prevStats.overall) >= 5) {
-      res.push(`Прогресс за период: +${currentStats.overall - prevStats.overall} пунктов. Держишь ритм.`);
-    }
-
-    if (res.length === 0) res.push("Данные стабильны: держишь ровный ритм.");
-    return res.slice(0, 4);
-  }, [currentStats, current, prevStats]);
-
-  const comparisonData = useMemo(() => {
-    if (!currentStats || !prevStats) return null;
-    
-    const metrics = [
-      { id: "overall", label: "Общее" },
-      { id: "productivity", label: "Продуктивность" },
-      { id: "study", label: "Учёба" },
-      { id: "body", label: "Тело" },
-      { id: "mental", label: "Ментальное" },
-      { id: "sleep", label: "Сон" },
-      { id: "stress", label: "Стресс (инверс)" },
-    ];
-
-    const deltas = metrics.map(m => {
-      const curr = currentStats[m.id];
-      const prev = prevStats[m.id];
-      if (curr === null || prev === null) return null;
-      const points = curr - prev;
-      const percent = prev !== 0 ? Math.round((points / prev) * 100) : null;
-      return { ...m, points, percent, curr, prev };
-    }).filter(Boolean);
-
-    const sorted = [...deltas].sort((a, b) => b.points - a.points);
-    const topImprovements = sorted.filter(d => d.points > 0).slice(0, 3);
-    const topDeclines = [...sorted].reverse().filter(d => d.points < 0).slice(0, 3);
-
-    const summaries = deltas.filter(d => Math.abs(d.points) >= 3).slice(0, 5).map(d => {
-      const sign = d.points > 0 ? "+" : "";
-      const percText = d.percent !== null ? ` (${sign}${d.percent}%)` : "";
-      return `${d.label}: ${sign}${d.points} пунктов${percText}`;
-    });
-
-    return { summaries, topImprovements, topDeclines };
-  }, [currentStats, prevStats]);
-
-  const changeDay = (delta) => {
-    const d = new Date(selectedDay);
-    d.setDate(d.getDate() + delta);
-    const iso = d.toISOString().split("T")[0];
-    if (iso <= todayISO) {
-      setSelectedDay(iso);
-    }
+  const changeDay = (d) => {
+    const next = isoShift(selectedDay, d);
+    if (next <= todayISO) setSelectedDay(next);
   };
 
   const formatDate = (iso) => {
     if (iso === todayISO) return "Сегодня";
-    const d = new Date(iso);
-    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+    return new Date(iso).toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "short",
+    });
   };
+
+  const SPHERE_META = [
+    { id: "productivity", label: "Продуктивность" },
+    { id: "mental", label: "Ментальное" },
+    { id: "sleep", label: "Сон" },
+    { id: "body", label: "Тело" },
+    { id: "social", label: "Социальное" },
+  ];
+
+  const comparison = useMemo(() => {
+    if (!currentStats || !prevStats) return null;
+    const items = SPHERE_META.map((m) => {
+      const c = currentStats[m.id];
+      const p = prevStats[m.id];
+      const dp = delta(c, p);
+      const pct = deltaPct(c, p);
+      return { ...m, curr: c, prev: p, dp, pct };
+    }).filter((x) => x.dp !== null);
+
+    const improved = items
+      .filter((x) => x.dp > 0)
+      .sort((a, b) => b.dp - a.dp)
+      .slice(0, 3);
+    const declined = items
+      .filter((x) => x.dp < 0)
+      .sort((a, b) => a.dp - b.dp)
+      .slice(0, 3);
+
+    return { improved, declined };
+  }, [currentStats, prevStats]);
+
+  const insights = useMemo(() => {
+    if (!currentStats || current.length === 0) return [];
+    const res = [];
+
+    const sleepD = delta(currentStats.sleep, prevStats?.sleep);
+    const mentalD = delta(currentStats.mental, prevStats?.mental);
+    const prodD = delta(currentStats.productivity, prevStats?.productivity);
+    const overallD = delta(currentStats.overall, prevStats?.overall);
+
+    if (sleepD !== null && sleepD >= 5 && mentalD !== null && mentalD >= 5) {
+      res.push(
+        `Сон стал лучше, и ментальное состояние улучшилось на ${mentalD} пунктов.`
+      );
+    }
+
+    if (prodD !== null && prodD <= -5 && sleepD !== null && sleepD <= -5) {
+      res.push("Похоже, просадка продуктивности связана со сном.");
+    }
+
+    const avgStress = avg(
+      current.map((c) => gv(c.payload, "stress", "mental.stress"))
+    );
+    if (
+      (avgStress !== null && avgStress >= 7) ||
+      (currentStats.mental !== null && currentStats.mental < 55)
+    ) {
+      res.push("Стресс/ментальное просели: разгрузи день и добавь паузы.");
+    }
+
+    if (overallD !== null && overallD >= 5) {
+      res.push(
+        `Прогресс за период: +${overallD} пунктов. Держишь ритм.`
+      );
+    }
+
+    if (res.length === 0) res.push("Данные стабильны: держишь ровный ритм.");
+    return res.slice(0, 4);
+  }, [currentStats, prevStats, current]);
 
   const trendPoints = useMemo(() => {
     if (period === "day") return [];
-    const limit = period === "year" ? 60 : 30;
+    const limit = period === "7days" ? 7 : period === "month" ? 30 : 60;
     return current.slice(0, limit).reverse();
   }, [current, period]);
 
+  const overallDelta = delta(currentStats?.overall, prevStats?.overall);
+  const overallPct = deltaPct(currentStats?.overall, prevStats?.overall);
+
   return (
     <Layout title="Статистика" showHeader={false}>
-      <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6 space-y-6">
-        {/* Header & Period Switch */}
-        <header className="space-y-4">
-          <h1 className="text-3xl font-display font-bold text-white">Статистика</h1>
-          <div className="flex bg-white/5 p-1 rounded-xl border border-white/5">
-            {PERIODS.map(p => (
+      <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6 space-y-5">
+        <header className="space-y-3">
+          <h1
+            className="text-3xl font-display font-bold text-white"
+            data-testid="text-stats-title"
+          >
+            Статистика
+          </h1>
+
+          <div
+            className="flex bg-white/5 p-1 rounded-xl border border-white/5"
+            data-testid="period-selector"
+          >
+            {PERIODS.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setPeriod(p.id)}
                 className={clsx(
-                  "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all",
-                  period === p.id ? "bg-white/10 text-white shadow-sm" : "text-muted-foreground hover:text-white"
+                  "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-colors",
+                  period === p.id
+                    ? "bg-white/10 text-white"
+                    : "text-muted-foreground"
                 )}
+                data-testid={`button-period-${p.id}`}
               >
                 {p.label}
               </button>
             ))}
           </div>
-          
+
           {period === "day" && (
             <div className="flex items-center justify-between bg-white/5 p-2 rounded-xl border border-white/5">
-              <button 
+              <button
                 onClick={() => changeDay(-1)}
-                className="p-2 hover:bg-white/10 rounded-lg transition-colors text-muted-foreground hover:text-white"
+                className="p-2 rounded-lg text-muted-foreground"
+                data-testid="button-day-prev"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <span className="text-xs font-bold text-white uppercase tracking-widest">
+              <span
+                className="text-xs font-bold text-white uppercase tracking-widest"
+                data-testid="text-selected-day"
+              >
                 {formatDate(selectedDay)}
               </span>
-              <button 
+              <button
                 onClick={() => changeDay(1)}
                 disabled={selectedDay === todayISO}
-                className="p-2 hover:bg-white/10 rounded-lg transition-colors text-muted-foreground hover:text-white disabled:opacity-20"
+                className="p-2 rounded-lg text-muted-foreground disabled:opacity-20"
+                data-testid="button-day-next"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -293,106 +355,134 @@ export default function Stats() {
           )}
         </header>
 
-        {/* Overall Card */}
-        <div className="glass-panel p-8 rounded-3xl border border-white/5 bg-white/5 text-center relative overflow-hidden">
+        {/* A) Overall Card */}
+        <div
+          className="rounded-2xl border border-white/5 bg-white/5 p-8 text-center"
+          data-testid="card-overall"
+        >
           {currentStats ? (
             <>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">Общий индекс</span>
-              <div className="text-7xl font-display font-bold text-white mb-2">{currentStats.overall}</div>
-              <div className={clsx("text-sm font-bold uppercase tracking-widest", getStatus(currentStats.overall).color)}>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">
+                Общий индекс
+              </span>
+              <div
+                className="text-7xl font-display font-bold text-white mb-2"
+                data-testid="text-overall-value"
+              >
+                {currentStats.overall}
+              </div>
+              <div
+                className={clsx(
+                  "text-sm font-bold uppercase tracking-widest",
+                  getStatus(currentStats.overall).color
+                )}
+                data-testid="text-overall-status"
+              >
                 {getStatus(currentStats.overall).label}
               </div>
-              {getDelta(currentStats.overall, prevStats?.overall) && (
-                <div className="mt-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-                  <span>Δ к прошлому:</span>
-                  <span className={clsx(currentStats.overall >= (prevStats?.overall || 0) ? "text-primary" : "text-destructive")}>
-                    {getDelta(currentStats.overall, prevStats?.overall)}
+              {overallDelta !== null && (
+                <div className="mt-4 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
+                  <span>{"Δ к прошлому периоду: "}</span>
+                  <span
+                    className={clsx(
+                      overallDelta >= 0 ? "text-primary" : "text-destructive"
+                    )}
+                    data-testid="text-overall-delta"
+                  >
+                    {overallDelta > 0 ? "+" : ""}
+                    {overallDelta}
+                    {overallPct !== null && (
+                      <> ({overallPct > 0 ? "+" : ""}{overallPct}%)</>
+                    )}
                   </span>
                 </div>
               )}
             </>
           ) : (
-            <div className="py-8 space-y-4">
-              <p className="text-muted-foreground text-sm">Нет данных за период</p>
-              <button className="text-primary text-[10px] font-bold uppercase tracking-widest border border-primary/20 px-4 py-2 rounded-xl hover:bg-primary/5 transition-colors">
-                Пройти тест дня
-              </button>
+            <div className="py-8">
+              <p className="text-muted-foreground text-sm">
+                Нет данных за период
+              </p>
             </div>
           )}
         </div>
 
-        {/* Spheres Grid */}
-        <div className="grid grid-cols-2 gap-3">
-          {[
-            { id: "productivity", label: "Продуктивность" },
-            { id: "study", label: "Учёба" },
-            { id: "body", label: "Тело" },
-            { id: "mental", label: "Ментальное" },
-            { id: "overall", label: "Общее" },
-          ].map(s => {
-            const val = currentStats?.[s.id];
-            const delta = getDelta(val, prevStats?.[s.id]);
-            return (
-              <div key={s.id} className="glass-panel p-5 rounded-2xl border border-white/5 bg-white/5">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-1">{s.label}</span>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-display font-bold text-white">{val || "—"}</span>
-                  {delta && (
-                    <span className={clsx("text-[10px] font-bold flex items-center", delta.toString().startsWith('+') ? "text-primary" : "text-destructive")}>
-                      {delta}
+        {/* B) Spheres Grid */}
+        {currentStats && (
+          <div className="grid grid-cols-2 gap-3" data-testid="grid-spheres">
+            {SPHERE_META.map((s) => {
+              const val = currentStats[s.id];
+              const dp = delta(val, prevStats?.[s.id]);
+              return (
+                <div
+                  key={s.id}
+                  className="rounded-2xl border border-white/5 bg-white/5 p-4"
+                  data-testid={`card-sphere-${s.id}`}
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-1">
+                    {s.label}
+                  </span>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-display font-bold text-white">
+                      {val !== null ? val : "—"}
                     </span>
-                  )}
+                    {dp !== null && dp !== 0 && (
+                      <span
+                        className={clsx(
+                          "text-[10px] font-bold flex items-center gap-0.5",
+                          dp > 0
+                            ? "text-muted-foreground"
+                            : "text-muted-foreground"
+                        )}
+                      >
+                        {dp > 0 ? (
+                          <ArrowUpRight className="w-3 h-3" />
+                        ) : (
+                          <ArrowDownRight className="w-3 h-3" />
+                        )}
+                        {dp > 0 ? "+" : ""}
+                        {dp}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Insights */}
-        {insights.length > 0 && (
-          <div className="glass-panel p-6 rounded-2xl border border-white/5 bg-white/5 space-y-4">
-            <div className="flex items-center gap-2 text-primary">
-              <Info className="w-4 h-4" />
-              <h3 className="text-[10px] font-bold uppercase tracking-widest">Что следует</h3>
-            </div>
-            <div className="space-y-3">
-              {insights.map((text, i) => (
-                <p key={i} className="text-sm text-white leading-relaxed border-l-2 border-primary/20 pl-4">{text}</p>
-              ))}
-            </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Comparison Block */}
-        {period !== "day" && comparisonData && (
-          <div className="glass-panel p-6 rounded-2xl border border-white/5 bg-white/5 space-y-6">
-            <div className="flex items-center gap-2 text-emerald-400">
-              <Activity className="w-4 h-4" />
-              <h3 className="text-[10px] font-bold uppercase tracking-widest">Сравнение</h3>
-            </div>
-            
-            {comparisonData.summaries.length > 0 ? (
-              <div className="space-y-2">
-                {comparisonData.summaries.map((text, i) => (
-                  <p key={i} className="text-xs text-muted-foreground">{text}</p>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Нет значимых изменений за период.</p>
-            )}
-
-            <div className="grid grid-cols-2 gap-4 pt-2">
+        {/* C) Comparison Card */}
+        {comparison && (comparison.improved.length > 0 || comparison.declined.length > 0) && (
+          <div
+            className="rounded-2xl border border-white/5 bg-white/5 p-5 space-y-4"
+            data-testid="card-comparison"
+          >
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Изменения
+            </h3>
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-3">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-primary flex items-center gap-1">
                   <ArrowUpRight className="w-3 h-3" /> Улучшилось
                 </span>
                 <div className="space-y-2">
-                  {comparisonData.topImprovements.length > 0 ? comparisonData.topImprovements.map(d => (
-                    <div key={d.id} className="flex flex-col">
-                      <span className="text-xs text-white">{d.label}</span>
-                      <span className="text-[10px] font-mono text-primary">+{d.points}</span>
-                    </div>
-                  )) : <span className="text-xs text-muted-foreground">—</span>}
+                  {comparison.improved.length > 0 ? (
+                    comparison.improved.map((d) => (
+                      <div key={d.id} className="flex flex-col">
+                        <span className="text-xs text-white">{d.label}</span>
+                        <span className="text-[10px] font-mono text-primary">
+                          +{d.dp}
+                          {d.pct !== null && (
+                            <span className="text-muted-foreground ml-1">
+                              (+{d.pct}%)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </div>
               </div>
               <div className="space-y-3">
@@ -400,46 +490,106 @@ export default function Stats() {
                   <ArrowDownRight className="w-3 h-3" /> Просело
                 </span>
                 <div className="space-y-2">
-                  {comparisonData.topDeclines.length > 0 ? comparisonData.topDeclines.map(d => (
-                    <div key={d.id} className="flex flex-col">
-                      <span className="text-xs text-white">{d.label}</span>
-                      <span className="text-[10px] font-mono text-destructive">{d.points}</span>
-                    </div>
-                  )) : <span className="text-xs text-muted-foreground">—</span>}
+                  {comparison.declined.length > 0 ? (
+                    comparison.declined.map((d) => (
+                      <div key={d.id} className="flex flex-col">
+                        <span className="text-xs text-white">{d.label}</span>
+                        <span className="text-[10px] font-mono text-destructive">
+                          {d.dp}
+                          {d.pct !== null && (
+                            <span className="text-muted-foreground ml-1">
+                              ({d.pct}%)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Trend Bar Chart */}
-        {trendPoints.length > 0 && (
-          <div className="glass-panel p-6 rounded-2xl border border-white/5 bg-white/5 space-y-6">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд индекса</h3>
+        {/* D) Insights Card */}
+        {insights.length > 0 && (
+          <div
+            className="rounded-2xl border border-white/5 bg-white/5 p-5 space-y-3"
+            data-testid="card-insights"
+          >
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Что это значит
+            </h3>
             <div className="space-y-2">
-              {trendPoints.map((p, i) => {
-                const score = calculateOverall(p.payload);
-                const d = new Date(p.dayISO);
-                const ruDate = d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-                return (
-                  <div key={p.dayISO} className="flex items-center gap-3">
-                    <span className="text-[8px] font-mono text-muted-foreground w-16 uppercase">
-                      {ruDate}
-                    </span>
-                    <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
-                      <div 
-                        className={clsx(
-                          "h-full transition-all duration-500",
-                          (score || 0) >= 70 ? "bg-primary" : (score || 0) >= 45 ? "bg-emerald-500" : "bg-destructive"
-                        )}
-                        style={{ width: `${score || 0}%` }}
-                      />
-                    </div>
-                    <span className="text-[8px] font-bold text-white w-4 text-right">{score || 0}</span>
-                  </div>
-                );
-              })}
+              {insights.map((text, i) => (
+                <p
+                  key={i}
+                  className="text-sm text-white/80 leading-relaxed border-l-2 border-primary/20 pl-3"
+                >
+                  {text}
+                </p>
+              ))}
             </div>
+          </div>
+        )}
+
+        {/* E) Collapsible Trend */}
+        {trendPoints.length > 0 && (
+          <div
+            className="rounded-2xl border border-white/5 bg-white/5"
+            data-testid="card-trend"
+          >
+            <button
+              onClick={() => setTrendOpen((v) => !v)}
+              className="w-full flex items-center justify-between p-5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground"
+              data-testid="button-toggle-trend"
+            >
+              <span>
+                {trendOpen ? "Скрыть динамику" : "Показать динамику"}
+              </span>
+              {trendOpen ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+            {trendOpen && (
+              <div className="px-5 pb-5 space-y-1.5">
+                {trendPoints.map((p) => {
+                  const score = overallDay(p.payload);
+                  const d = new Date(p.dayISO);
+                  const ruDate = d.toLocaleDateString("ru-RU", {
+                    day: "numeric",
+                    month: "short",
+                  });
+                  return (
+                    <div key={p.dayISO} className="flex items-center gap-3">
+                      <span className="text-[8px] font-mono text-muted-foreground w-14 shrink-0">
+                        {ruDate}
+                      </span>
+                      <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
+                        <div
+                          className={clsx(
+                            "h-full rounded-full",
+                            (score || 0) >= 70
+                              ? "bg-primary"
+                              : (score || 0) >= 45
+                                ? "bg-emerald-500"
+                                : "bg-destructive"
+                          )}
+                          style={{ width: `${score || 0}%` }}
+                        />
+                      </div>
+                      <span className="text-[9px] font-bold text-white w-6 text-right shrink-0">
+                        {score ?? "—"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

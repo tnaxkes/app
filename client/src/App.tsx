@@ -13,14 +13,13 @@ import CheckIn from "@/pages/CheckIn";
 import { Layout } from "@/components/Layout";
 import { ArrowRight, User } from "lucide-react";
 
-function Registration() {
-  const { registerUser } = useUser();
+function Registration({ onRegister }: { onRegister: (name: string) => void }) {
   const [name, setName] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim()) {
-      registerUser(name.trim());
+      onRegister(name.trim());
     }
   };
 
@@ -55,11 +54,11 @@ function Registration() {
 }
 
 function Router() {
-  const { userName } = useUser();
+  const { userName, registerUser } = useUser();
   const [location] = useLocation();
 
   if (!userName) {
-    return <Registration />;
+    return <Registration onRegister={registerUser} />;
   }
 
   // Handle virtual profile tab
