@@ -5,7 +5,7 @@ import {
   Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp,
   ClipboardList, Save, Trophy, TrendingUp, ArrowUpRight, ArrowDownRight,
   Calendar, BarChart3, Flame, Target, Weight, Zap, AlertTriangle, Activity,
-  ShieldCheck, ShieldAlert, ShieldX,
+  ShieldCheck, ShieldAlert, ShieldX, Crosshair,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
@@ -117,24 +117,35 @@ function generateMonthInsight(data: { workoutCount: number; avgPerWeek: number; 
   return insights.slice(0, 2);
 }
 
-function generateYearInsight(data: { totalWorkouts: number; avgPerMonth: number; maxStreak: number; bestMonth: string; worstMonth: string }): string[] {
+function generateYearInsight(data: { breakdowns: number; rhythmPct: number; activeMonths: number; noisePct: number; longestBreak: number }): string[] {
   const insights: string[] = [];
-  const { avgPerMonth, maxStreak } = data;
+  const { breakdowns, rhythmPct, activeMonths, noisePct, longestBreak } = data;
 
-  if (avgPerMonth >= 12) {
-    insights.push("Стабильная система — тренировки регулярны");
-  } else if (avgPerMonth >= 8) {
-    insights.push("Тренировки достаточно регулярны, но есть пропуски");
+  if (breakdowns >= 4) {
+    insights.push("Год неровный из-за провалов — много месяцев без системы");
+  } else if (rhythmPct >= 70 && activeMonths >= 9) {
+    insights.push("Система стабильна — тренировки регулярны весь год");
+  } else if (rhythmPct >= 50) {
+    insights.push("Ритм есть, но с провалами — нужна устойчивость");
   } else {
     insights.push("Тренировки нерегулярны — нужна дисциплина");
   }
 
-  if (maxStreak >= 14) {
-    insights.push("Хорошая серия без пропусков");
+  if (noisePct >= 40) {
+    insights.push("Слишком много разовых упражнений — сократи набор");
+  } else if (longestBreak >= 21) {
+    insights.push("Длинные перерывы обнуляют прогресс");
   }
 
-  if (insights.length === 0) insights.push("Данных для детального вывода пока мало");
+  if (insights.length === 0) insights.push("Продолжайте текущий курс");
   return insights.slice(0, 2);
+}
+
+function generateYearFocus(data: { longestBreak: number; noisePct: number; rhythmPct: number }): string {
+  if (data.longestBreak > 14) return "Не допускать пауз больше 7 дней";
+  if (data.noisePct > 40) return "Сократить набор упражнений до 5–7 на цикл 8 недель";
+  if (data.rhythmPct < 60) return "Минимум 2 тренировки в неделю";
+  return "Держать текущий ритм и постепенно повышать нагрузку";
 }
 
 function StatCard({ icon, iconColor, iconBg, value, label, testId }: { icon: any; iconColor: string; iconBg: string; value: string | number; label: string; testId?: string }) {
@@ -211,6 +222,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
   onClose: () => void;
 }) {
   const [analyticsPeriod, setAnalyticsPeriod] = useState<"month" | "3months" | "year">("month");
+  const [yearChartMetric, setYearChartMetric] = useState<"workouts" | "load" | "progress">("workouts");
   const todayISO = new Date().toISOString().split("T")[0];
 
   const filtered = useMemo(() => {
@@ -512,76 +524,192 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
     if (analyticsPeriod !== "year") return null;
 
     const totalWorkouts = filtered.length;
-    const monthMap = new Map<string, { count: number; volume: number }>();
 
+    // Build 12 calendar months
+    const monthMap = new Map<string, { count: number; totalLoad: number; progressCount: number }>();
+    const monthKeys: string[] = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(todayISO);
       d.setMonth(d.getMonth() - i);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      monthMap.set(key, { count: 0, volume: 0 });
+      monthMap.set(key, { count: 0, totalLoad: 0, progressCount: 0 });
+      monthKeys.push(key);
     }
 
-    filtered.forEach(w => {
+    // Fill workout counts and load per month
+    const sortedFiltered = [...filtered].sort((a, b) => a.date.localeCompare(b.date));
+    sortedFiltered.forEach(w => {
       const key = w.date.substring(0, 7);
       const existing = monthMap.get(key);
       if (existing) {
         existing.count++;
-        existing.volume += getWorkoutVolume(w);
+        existing.totalLoad += getWorkoutVolume(w);
       }
     });
 
-    const monthEntries = Array.from(monthMap.entries()).map(([key, val]) => ({
-      key,
-      label: getMonthLabel(key + "-01"),
-      count: val.count,
-      volume: Math.round(val.volume),
-    }));
+    // Compute progressCount per month
+    // For each exercise in each month, check if metric improved vs its last appearance before this month
+    const exNameMap = new Map<string, string>();
+    exerciseHistory.forEach(h => exNameMap.set(h.key, h.name));
 
-    const activeMonths = monthEntries.filter(m => m.count > 0);
-    const avgPerMonth = activeMonths.length > 0 ? Math.round(totalWorkouts / Math.max(activeMonths.length, 1) * 10) / 10 : 0;
+    monthKeys.forEach(mk => {
+      const monthWorkouts = sortedFiltered.filter(w => w.date.substring(0, 7) === mk);
+      const beforeWorkouts = sortedFiltered.filter(w => w.date.substring(0, 7) < mk);
+      const grewKeys = new Set<string>();
 
-    const bestMonth = activeMonths.length > 0 ? activeMonths.reduce((a, b) => a.count > b.count ? a : b) : null;
-    const worstMonth = activeMonths.length > 1 ? activeMonths.reduce((a, b) => a.count < b.count ? a : b) : null;
+      monthWorkouts.forEach(w => {
+        try {
+          const exList = JSON.parse(w.exercises);
+          exList.forEach((ex: any) => {
+            const key = ex.key || ex.name.toLowerCase().trim().replace(/\s+/g, "_");
+            if (grewKeys.has(key)) return;
+            // Find last appearance before this month
+            const prevW = [...beforeWorkouts].reverse().find(pw => {
+              try {
+                return JSON.parse(pw.exercises).some((pe: any) => (pe.key || pe.name.toLowerCase().trim().replace(/\s+/g, "_")) === key);
+              } catch { return false; }
+            });
+            if (prevW) {
+              const curM = getExerciseMetric(w, key).volume;
+              const prevM = getExerciseMetric(prevW, key).volume;
+              if (prevM > 0 && curM > prevM * 1.05) grewKeys.add(key);
+            }
+          });
+        } catch {}
+      });
 
-    const maxStreak = getMaxStreak(filtered.map(w => w.date));
-
-    const exerciseGrowth: { name: string; delta: number }[] = [];
-    exerciseHistory.forEach(h => {
-      const firstHalf = filtered.filter(w => w.date < isoShift(todayISO, -182));
-      const secondHalf = filtered.filter(w => w.date >= isoShift(todayISO, -182));
-      const firstVol = firstHalf.reduce((a, w) => a + getExerciseMetric(w, h.key).volume, 0);
-      const secondVol = secondHalf.reduce((a, w) => a + getExerciseMetric(w, h.key).volume, 0);
-      if (firstVol > 0 || secondVol > 0) {
-        const delta = firstVol > 0 ? Math.round(((secondVol - firstVol) / firstVol) * 100) : (secondVol > 0 ? 100 : 0);
-        exerciseGrowth.push({ name: h.name, delta });
-      }
+      const entry = monthMap.get(mk);
+      if (entry) entry.progressCount = grewKeys.size;
     });
 
-    const sorted = [...exerciseGrowth].sort((a, b) => b.delta - a.delta);
-    const top3 = sorted.slice(0, 3).filter(e => e.delta > 0);
-    const bottom3 = sorted.slice(-3).filter(e => e.delta < 0).reverse();
-    const mostStable = exerciseGrowth.length > 0 ? exerciseGrowth.reduce((a, b) => Math.abs(a.delta) < Math.abs(b.delta) ? a : b) : null;
+    const monthEntries = monthKeys.map(key => {
+      const val = monthMap.get(key)!;
+      return {
+        key,
+        label: getMonthLabel(key + "-01"),
+        workoutsCount: val.count,
+        totalLoad: Math.round(val.totalLoad),
+        progressCount: val.progressCount,
+      };
+    });
 
-    const avgFrequency = Math.round(totalWorkouts / 52 * 10) / 10;
+    // Card 1: Year summary
+    // Determine actual coverage: from first workout date to today
+    const sortedDates = Array.from(new Set(sortedFiltered.map(w => w.date))).sort();
+    const firstWorkoutDate = sortedDates.length > 0 ? sortedDates[0] : isoShift(todayISO, -365);
+    const coverageDays = Math.max(1, Math.round((new Date(todayISO).getTime() - new Date(firstWorkoutDate).getTime()) / 86400000));
+    const coverageWeeks = Math.max(1, Math.ceil(coverageDays / 7));
 
-    const gapPeriods: string[] = [];
-    const sortedDates = Array.from(new Set(filtered.map(w => w.date))).sort();
-    for (let i = 1; i < sortedDates.length; i++) {
-      const gap = Math.round((new Date(sortedDates[i]).getTime() - new Date(sortedDates[i - 1]).getTime()) / 86400000);
-      if (gap >= 14) {
-        gapPeriods.push(`${formatDateShort(sortedDates[i - 1])} — ${formatDateShort(sortedDates[i])} (${gap} дн)`);
-      }
+    // Count only months within coverage for activeMonths
+    const coverageMonthKeys = monthKeys.filter(mk => mk >= firstWorkoutDate.substring(0, 7));
+    const activeMonths = monthEntries.filter(m => m.workoutsCount >= 4 && coverageMonthKeys.includes(m.key)).length;
+
+    // Best week streak: anchored to first workout date
+    const weekSet = new Set<number>();
+    const anchorDate = new Date(firstWorkoutDate);
+    sortedFiltered.forEach(w => {
+      const d = new Date(w.date);
+      const diffMs = d.getTime() - anchorDate.getTime();
+      const weekNum = Math.floor(diffMs / (7 * 86400000));
+      weekSet.add(weekNum);
+    });
+    const maxWeekNum = Math.max(...Array.from(weekSet), 0);
+    let bestWeekStreak = 0;
+    let curStreak = 0;
+    for (let wk = 0; wk <= maxWeekNum; wk++) {
+      if (weekSet.has(wk)) { curStreak++; bestWeekStreak = Math.max(bestWeekStreak, curStreak); }
+      else { curStreak = 0; }
     }
 
-    const insights = generateYearInsight({
-      totalWorkouts, avgPerMonth, maxStreak,
-      bestMonth: bestMonth?.label || "", worstMonth: worstMonth?.label || "",
+    // Longest break
+    let longestBreak = 0;
+    for (let i = 1; i < sortedDates.length; i++) {
+      const gap = Math.round((new Date(sortedDates[i]).getTime() - new Date(sortedDates[i - 1]).getTime()) / 86400000);
+      longestBreak = Math.max(longestBreak, gap);
+    }
+
+    // Card 3: Stability - use actual coverage
+    const avgFrequency = Math.round(totalWorkouts / coverageWeeks * 10) / 10;
+    const weeksActive = weekSet.size;
+    const rhythmPct = Math.round((weeksActive / coverageWeeks) * 100);
+    // Breakdowns: only count months within coverage window
+    const breakdowns = monthEntries.filter(m => coverageMonthKeys.includes(m.key) && m.workoutsCount <= 2).length;
+
+    // Card 4: Exercise results - use first/last appearance
+    const exerciseGrowth: { name: string; delta: number; appearances: number }[] = [];
+    const exerciseVariability: { name: string; avgAbsChange: number; appearances: number }[] = [];
+    exerciseHistory.forEach(h => {
+      const appearances = sortedFiltered.filter(w => {
+        try { return JSON.parse(w.exercises).some((e: any) => (e.key || e.name.toLowerCase().trim().replace(/\s+/g, "_")) === h.key); }
+        catch { return false; }
+      });
+      if (appearances.length >= 2) {
+        const firstMetric = getExerciseMetric(appearances[0], h.key).volume;
+        const lastMetric = getExerciseMetric(appearances[appearances.length - 1], h.key).volume;
+        const delta = firstMetric > 0 ? Math.round(((lastMetric - firstMetric) / firstMetric) * 100) : (lastMetric > 0 ? 100 : 0);
+        exerciseGrowth.push({ name: h.name, delta, appearances: appearances.length });
+
+        // Variability: avg absolute % change between consecutive appearances
+        let totalAbsChange = 0;
+        for (let i = 1; i < appearances.length; i++) {
+          const prev = getExerciseMetric(appearances[i - 1], h.key).volume;
+          const cur = getExerciseMetric(appearances[i], h.key).volume;
+          if (prev > 0) totalAbsChange += Math.abs((cur - prev) / prev * 100);
+        }
+        const avgAbsChange = Math.round(totalAbsChange / (appearances.length - 1));
+        exerciseVariability.push({ name: h.name, avgAbsChange, appearances: appearances.length });
+      }
     });
 
+    const growthSorted = [...exerciseGrowth].sort((a, b) => b.delta - a.delta);
+    const top3 = growthSorted.slice(0, 3).filter(e => e.delta > 0);
+    const bottom3 = growthSorted.filter(e => e.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 3);
+    const stableCandidates = exerciseVariability.filter(e => e.appearances >= 4);
+    const mostStable = stableCandidates.length > 0 ? stableCandidates.reduce((a, b) => a.avgAbsChange < b.avgAbsChange ? a : b) : null;
+
+    // Card 5: Obstacles
+    const allExKeys = new Set<string>();
+    const exKeyAppearances = new Map<string, string[]>();
+    sortedFiltered.forEach(w => {
+      try {
+        const exList = JSON.parse(w.exercises);
+        exList.forEach((ex: any) => {
+          const key = ex.key || ex.name.toLowerCase().trim().replace(/\s+/g, "_");
+          allExKeys.add(key);
+          const dates = exKeyAppearances.get(key) || [];
+          dates.push(w.date);
+          exKeyAppearances.set(key, dates);
+        });
+      } catch {}
+    });
+    const singleUseKeys = Array.from(allExKeys).filter(k => (exKeyAppearances.get(k) || []).length === 1);
+    const noisePct = allExKeys.size > 0 ? Math.round((singleUseKeys.length / allExKeys.size) * 100) : 0;
+
+    // Only count months within coverage that had workouts but no progress (and aren't the very first month with data)
+    const emptyPeriods = monthEntries.filter(m => coverageMonthKeys.includes(m.key) && m.key > coverageMonthKeys[0] && m.workoutsCount > 0 && m.progressCount === 0).length;
+
+    let baseSkips = 0;
+    exKeyAppearances.forEach((dates) => {
+      const sorted = Array.from(new Set(dates)).sort();
+      for (let i = 1; i < sorted.length; i++) {
+        const gap = Math.round((new Date(sorted[i]).getTime() - new Date(sorted[i - 1]).getTime()) / 86400000);
+        if (gap > 30) { baseSkips++; break; }
+      }
+    });
+
+    // Card 6: Insights
+    const insights = generateYearInsight({ breakdowns, rhythmPct, activeMonths, noisePct, longestBreak });
+
+    // Card 7: Focus
+    const focusAdvice = generateYearFocus({ longestBreak, noisePct, rhythmPct });
+
     return {
-      totalWorkouts, avgPerMonth, bestMonth, worstMonth,
-      monthEntries, maxStreak, top3, bottom3, mostStable,
-      avgFrequency, gapPeriods, insights,
+      totalWorkouts, activeMonths, bestWeekStreak, longestBreak,
+      monthEntries,
+      avgFrequency, rhythmPct, breakdowns,
+      top3, bottom3, mostStable,
+      noisePct, emptyPeriods, baseSkips,
+      insights, focusAdvice,
     };
   }, [filtered, exerciseHistory, analyticsPeriod, todayISO]);
 
@@ -844,92 +972,209 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
           {/* ====== YEAR VIEW ====== */}
           {analyticsPeriod === "year" && yearAnalytics && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5" data-testid="year-summary">
-                <StatCard icon={Dumbbell} iconColor="text-primary" iconBg="bg-primary/10" value={yearAnalytics.totalWorkouts} label="Тренировок" testId="text-year-workouts" />
-                <StatCard icon={Calendar} iconColor="text-blue-400" iconBg="bg-blue-500/10" value={yearAnalytics.avgPerMonth} label="В среднем / мес" testId="text-year-avg" />
-                {yearAnalytics.bestMonth && (
-                  <StatCard icon={Trophy} iconColor="text-primary" iconBg="bg-primary/10" value={`${yearAnalytics.bestMonth.label} (${yearAnalytics.bestMonth.count})`} label="Лучший месяц" />
-                )}
-                {yearAnalytics.worstMonth && (
-                  <StatCard icon={ArrowDownRight} iconColor="text-red-400" iconBg="bg-red-500/10" value={`${yearAnalytics.worstMonth.label} (${yearAnalytics.worstMonth.count})`} label="Слабый месяц" />
-                )}
+              {/* 1) Year Summary */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-summary">
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Итог года</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-primary/[0.06] border border-primary/15 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-primary block" data-testid="text-year-workouts">{yearAnalytics.totalWorkouts}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Тренировок</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block" data-testid="text-year-active-months">{yearAnalytics.activeMonths}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Активных мес.</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block" data-testid="text-year-streak">{yearAnalytics.bestWeekStreak}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Серия недель</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.longestBreak >= 14 ? "text-red-400" : "text-white")} data-testid="text-year-break">
+                      {yearAnalytics.longestBreak}
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Макс перерыв дн</span>
+                  </div>
+                </div>
               </div>
 
-              <BarChartBlock
-                data={yearAnalytics.monthEntries.map(m => ({ label: m.label, value: m.volume }))}
-                title="Годовой тренд объёма"
-                testId="year-volume-chart"
-              />
+              {/* 2) Year Cycles - chart with metric switcher */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-cycles">
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Циклы года</h3>
+                <div className="flex bg-white/[0.03] p-0.5 rounded-lg border border-white/5" data-testid="year-chart-switcher">
+                  {([
+                    { id: "workouts" as const, label: "Тренировки" },
+                    { id: "load" as const, label: "Нагрузка" },
+                    { id: "progress" as const, label: "Прогресс" },
+                  ]).map(m => (
+                    <button
+                      key={m.id}
+                      onClick={() => setYearChartMetric(m.id)}
+                      className={clsx(
+                        "flex-1 py-1.5 text-[9px] font-bold uppercase tracking-widest rounded-md transition-all",
+                        yearChartMetric === m.id ? "bg-primary/15 text-primary" : "text-muted-foreground"
+                      )}
+                      data-testid={`button-year-metric-${m.id}`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+                {(() => {
+                  const entries = yearAnalytics.monthEntries;
+                  const vals = entries.map(m =>
+                    yearChartMetric === "workouts" ? m.workoutsCount :
+                    yearChartMetric === "load" ? m.totalLoad : m.progressCount
+                  );
+                  const maxVal = Math.max(...vals, 1);
+                  const bestIdx = vals.indexOf(Math.max(...vals));
+                  const nonZeroVals = vals.filter(v => v > 0);
+                  const worstIdx = nonZeroVals.length > 0 ? vals.indexOf(Math.min(...nonZeroVals)) : -1;
 
-              {(yearAnalytics.top3.length > 0 || yearAnalytics.bottom3.length > 0) && (
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex items-end gap-1" style={{ height: "120px" }}>
+                        {entries.map((m, i) => {
+                          const h = vals[i] > 0 ? Math.max((vals[i] / maxVal) * 100, 6) : 2;
+                          const isBest = i === bestIdx && vals[i] > 0;
+                          const isWorst = i === worstIdx && nonZeroVals.length > 1;
+                          return (
+                            <div key={m.key} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+                              {isBest && <span className="text-[7px] font-bold text-primary">max</span>}
+                              {isWorst && !isBest && <span className="text-[7px] font-bold text-red-400">min</span>}
+                              <div
+                                className={clsx(
+                                  "w-full rounded-sm transition-all",
+                                  isBest ? "bg-primary" : isWorst ? "bg-red-400/60" : vals[i] === 0 ? "bg-white/5" : "bg-white/15"
+                                )}
+                                style={{ height: `${h}%`, minHeight: "2px" }}
+                                data-testid={`bar-year-${m.key}`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="flex gap-1">
+                        {entries.map(m => (
+                          <span key={m.key} className="flex-1 text-center text-[7px] text-muted-foreground font-bold">
+                            {m.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* 3) System Stability */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-stability">
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Стабильность системы</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block" data-testid="text-year-freq">{yearAnalytics.avgFrequency}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Трен / нед</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.rhythmPct >= 70 ? "text-primary" : yearAnalytics.rhythmPct >= 50 ? "text-yellow-400" : "text-red-400")} data-testid="text-year-rhythm">
+                      {yearAnalytics.rhythmPct}%
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Ритм</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.breakdowns >= 4 ? "text-red-400" : yearAnalytics.breakdowns >= 2 ? "text-yellow-400" : "text-white")} data-testid="text-year-breakdowns">
+                      {yearAnalytics.breakdowns}
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Срывы</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4) Exercise Results */}
+              {(yearAnalytics.top3.length > 0 || yearAnalytics.bottom3.length > 0 || yearAnalytics.mostStable) && (
                 <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-exercises">
-                  <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Упражнения за год</h3>
+                  <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Результат года</h3>
                   {yearAnalytics.top3.length > 0 && (
                     <div className="space-y-1.5">
-                      <span className="text-[9px] text-primary uppercase tracking-widest font-bold">Топ по росту</span>
+                      <span className="text-[9px] text-primary uppercase tracking-widest font-bold">Топ-3 прогресса</span>
                       {yearAnalytics.top3.map((e, i) => (
-                        <div key={e.name} className="flex items-center justify-between py-1">
+                        <div key={e.name} className="flex items-center justify-between py-1.5">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             <span className="text-xs font-bold text-primary/50 w-5 shrink-0">#{i + 1}</span>
-                            <span className="text-xs text-white truncate">{e.name}</span>
+                            <span className="text-sm text-white truncate">{e.name}</span>
                           </div>
-                          <span className="text-xs font-bold text-primary shrink-0">+{e.delta}%</span>
+                          <span className="text-sm font-bold text-primary shrink-0">↑ +{e.delta}%</span>
                         </div>
                       ))}
                     </div>
                   )}
                   {yearAnalytics.bottom3.length > 0 && (
                     <div className="space-y-1.5 pt-2 border-t border-white/5">
-                      <span className="text-[9px] text-red-400 uppercase tracking-widest font-bold">Регресс</span>
+                      <span className="text-[9px] text-red-400 uppercase tracking-widest font-bold">Топ-3 регресса</span>
                       {yearAnalytics.bottom3.map((e, i) => (
-                        <div key={e.name} className="flex items-center justify-between py-1">
+                        <div key={e.name} className="flex items-center justify-between py-1.5">
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             <span className="text-xs font-bold text-red-400/50 w-5 shrink-0">#{i + 1}</span>
-                            <span className="text-xs text-white truncate">{e.name}</span>
+                            <span className="text-sm text-white truncate">{e.name}</span>
                           </div>
-                          <span className="text-xs font-bold text-red-400 shrink-0">{e.delta}%</span>
+                          <span className="text-sm font-bold text-red-400 shrink-0">↓ {e.delta}%</span>
                         </div>
                       ))}
                     </div>
                   )}
                   {yearAnalytics.mostStable && (
                     <div className="pt-2 border-t border-white/5">
-                      <span className="text-[9px] text-muted-foreground uppercase tracking-widest font-bold">Самое стабильное</span>
-                      <div className="flex items-center justify-between py-1 mt-1">
-                        <span className="text-xs text-white">{yearAnalytics.mostStable.name}</span>
-                        <span className="text-xs font-bold text-yellow-400">{Math.abs(yearAnalytics.mostStable.delta)}% отклонение</span>
+                      <span className="text-[9px] text-yellow-400 uppercase tracking-widest font-bold">Самое стабильное</span>
+                      <div className="flex items-center justify-between py-1.5 mt-1">
+                        <span className="text-sm text-white">{yearAnalytics.mostStable.name}</span>
+                        <span className="text-sm font-bold text-yellow-400">{yearAnalytics.mostStable.avgAbsChange}% вариация</span>
                       </div>
                     </div>
                   )}
                 </div>
               )}
 
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-patterns">
-                <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Поведенческие паттерны</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="text-center space-y-1 p-2">
-                    <span className="text-xl font-display font-bold text-white block">{yearAnalytics.avgFrequency}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Трен / нед</span>
+              {/* 5) Obstacles */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-obstacles">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center">
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
                   </div>
-                  <div className="text-center space-y-1 p-2">
-                    <span className="text-xl font-display font-bold text-primary block">{yearAnalytics.maxStreak}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Макс серия дн</span>
+                  <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">Что мешало</h3>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.noisePct >= 40 ? "text-red-400" : "text-white")} data-testid="text-year-noise">
+                      {yearAnalytics.noisePct}%
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Шум упр.</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.emptyPeriods >= 3 ? "text-red-400" : "text-white")} data-testid="text-year-empty-periods">
+                      {yearAnalytics.emptyPeriods}
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Пустые мес.</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.baseSkips >= 5 ? "text-red-400" : "text-white")} data-testid="text-year-base-skips">
+                      {yearAnalytics.baseSkips}
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Пропуски базы</span>
                   </div>
                 </div>
-                {yearAnalytics.gapPeriods.length > 0 && (
-                  <div className="pt-2 border-t border-white/5 space-y-1">
-                    <span className="text-[9px] text-red-400 uppercase tracking-widest font-bold">Выпадения (14+ дней)</span>
-                    {yearAnalytics.gapPeriods.slice(0, 3).map((g, i) => (
-                      <p key={i} className="text-[10px] text-muted-foreground">{g}</p>
-                    ))}
-                    {yearAnalytics.gapPeriods.length > 3 && (
-                      <p className="text-[10px] text-muted-foreground">...и ещё {yearAnalytics.gapPeriods.length - 3}</p>
-                    )}
-                  </div>
-                )}
               </div>
 
-              <InsightCard insights={yearAnalytics.insights} title="Годовой вывод" />
+              {/* 6) Year Conclusion */}
+              <InsightCard insights={yearAnalytics.insights} title="Вывод года" />
+
+              {/* 7) Focus for next year */}
+              <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 space-y-2" data-testid="year-focus">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
+                    <Crosshair className="w-3.5 h-3.5 text-primary" />
+                  </div>
+                  <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">Фокус на следующий год</h3>
+                </div>
+                <p className="text-sm text-white leading-relaxed" data-testid="text-year-focus-advice">{yearAnalytics.focusAdvice}</p>
+              </div>
             </div>
           )}
         </>
