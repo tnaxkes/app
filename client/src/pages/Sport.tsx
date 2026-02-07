@@ -1025,40 +1025,86 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     yearChartMetric === "workouts" ? m.workoutsCount :
                     yearChartMetric === "load" ? m.totalLoad : m.progressCount
                   );
-                  const maxVal = Math.max(...vals, 1);
+                  const maxV = Math.max(...vals, 1);
                   const bestIdx = vals.indexOf(Math.max(...vals));
                   const nonZeroVals = vals.filter(v => v > 0);
                   const worstIdx = nonZeroVals.length > 0 ? vals.indexOf(Math.min(...nonZeroVals)) : -1;
 
+                  const W = 340;
+                  const H = 120;
+                  const padX = 24;
+                  const padY = 20;
+                  const chartW = W - padX * 2;
+                  const chartH = H - padY * 2;
+
+                  const pts = vals.map((v, i) => ({
+                    x: padX + (i / 11) * chartW,
+                    y: padY + chartH - (v / maxV) * chartH,
+                    v,
+                  }));
+
+                  // Build smooth bezier path through 12 points
+                  let pathD = `M ${pts[0].x} ${pts[0].y}`;
+                  for (let i = 1; i < pts.length; i++) {
+                    const cp1x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * 0.4;
+                    const cp1y = pts[i - 1].y;
+                    const cp2x = pts[i].x - (pts[i].x - pts[i - 1].x) * 0.4;
+                    const cp2y = pts[i].y;
+                    pathD += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${pts[i].x} ${pts[i].y}`;
+                  }
+                  const areaD = `${pathD} L ${pts[pts.length - 1].x} ${padY + chartH} L ${pts[0].x} ${padY + chartH} Z`;
+
+                  // Determine trend from first half avg vs second half avg
+                  const firstHalf = vals.slice(0, 6).reduce((a, b) => a + b, 0);
+                  const secondHalf = vals.slice(6).reduce((a, b) => a + b, 0);
+                  const trendDir = secondHalf > firstHalf * 1.1 ? "up" : secondHalf < firstHalf * 0.9 ? "down" : "flat";
+                  const lineColor = trendDir === "up" ? "hsl(158,64%,52%)" : trendDir === "down" ? "hsl(0,72%,60%)" : "hsl(45,93%,60%)";
+                  const gradId = "trendYear";
+
+                  const fmtVal = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}т` : `${v}`;
+
                   return (
-                    <div className="space-y-1">
-                      <div className="flex items-end gap-1" style={{ height: "120px" }}>
-                        {entries.map((m, i) => {
-                          const h = vals[i] > 0 ? Math.max((vals[i] / maxVal) * 100, 6) : 2;
-                          const isBest = i === bestIdx && vals[i] > 0;
+                    <div className="space-y-2">
+                      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }} data-testid="year-trend-svg">
+                        <defs>
+                          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={lineColor} stopOpacity="0.2" />
+                            <stop offset="100%" stopColor={lineColor} stopOpacity="0.02" />
+                          </linearGradient>
+                        </defs>
+                        <path d={areaD} fill={`url(#${gradId})`} />
+                        <path d={pathD} fill="none" stroke={lineColor} strokeWidth="2" strokeLinecap="round" />
+                        {pts.map((p, i) => {
+                          const isBest = i === bestIdx && p.v > 0;
                           const isWorst = i === worstIdx && nonZeroVals.length > 1;
+                          const showLabel = isBest || isWorst || i === 0 || i === 11;
                           return (
-                            <div key={m.key} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
-                              {isBest && <span className="text-[7px] font-bold text-primary">max</span>}
-                              {isWorst && !isBest && <span className="text-[7px] font-bold text-red-400">min</span>}
-                              <div
-                                className={clsx(
-                                  "w-full rounded-sm transition-all",
-                                  isBest ? "bg-primary" : isWorst ? "bg-red-400/60" : vals[i] === 0 ? "bg-white/5" : "bg-white/15"
-                                )}
-                                style={{ height: `${h}%`, minHeight: "2px" }}
-                                data-testid={`bar-year-${m.key}`}
+                            <g key={i}>
+                              <circle
+                                cx={p.x} cy={p.y}
+                                r={isBest || isWorst ? 4.5 : 2.5}
+                                fill={isBest ? "hsl(158,64%,52%)" : isWorst ? "hsl(0,72%,60%)" : lineColor}
+                                stroke="rgba(0,0,0,0.4)"
+                                strokeWidth={isBest || isWorst ? 1.5 : 0.5}
                               />
-                            </div>
+                              {showLabel && (
+                                <text x={p.x} y={p.y - 8} textAnchor="middle" fill={isBest ? "hsl(158,64%,52%)" : isWorst ? "hsl(0,72%,60%)" : "white"} fontSize="8" fontWeight="bold" fontFamily="sans-serif">
+                                  {fmtVal(p.v)}
+                                </text>
+                              )}
+                              <text x={p.x} y={padY + chartH + 12} textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize="7" fontWeight="bold" fontFamily="sans-serif">
+                                {entries[i].label}
+                              </text>
+                            </g>
                           );
                         })}
-                      </div>
-                      <div className="flex gap-1">
-                        {entries.map(m => (
-                          <span key={m.key} className="flex-1 text-center text-[7px] text-muted-foreground font-bold">
-                            {m.label}
-                          </span>
-                        ))}
+                      </svg>
+                      <div className="text-center">
+                        <span className={clsx("text-xs font-bold",
+                          trendDir === "up" ? "text-primary" : trendDir === "down" ? "text-red-400" : "text-yellow-400"
+                        )}>
+                          {trendDir === "up" ? "↗ рост за год" : trendDir === "down" ? "↘ спад за год" : "→ плато за год"}
+                        </span>
                       </div>
                     </div>
                   );
