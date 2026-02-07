@@ -18,6 +18,7 @@ import {
   Heart,
   ChevronDown,
   ChevronUp,
+  X,
 } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -27,6 +28,7 @@ import {
 } from "@/data/dataClient";
 
 const PERIODS = [
+  { id: "day", label: "День" },
   { id: "7days", label: "Неделя" },
   { id: "month", label: "Месяц" },
   { id: "year", label: "Год" },
@@ -133,6 +135,35 @@ const sphereCalc = (checkins) => {
   return { productivity, focus, mental, sleep, body, overall };
 };
 
+const sphereSubMetrics = {
+  productivity: [
+    { key: "goalProgress", path: "productivity.goalProgress", label: "Прогресс по цели" },
+    { key: "taskControl", path: "productivity.taskControl", label: "Контроль задач" },
+    { key: "efficiency", path: "productivity.efficiency", label: "Эффективность" },
+    { key: "startResistance", path: "procrastination.resistance", label: "Прокрастинация", invert: true },
+  ],
+  focus: [
+    { key: "focusAbility", path: "focus.ability", label: "Способность к фокусу" },
+    { key: "attention", path: "focus.attention", label: "Внимание" },
+    { key: "depth", path: "focus.depth", label: "Глубина фокуса" },
+    { key: "distraction", path: "focus.distraction", label: "Отвлечения", invert: true },
+  ],
+  sleep: [
+    { key: "sleepQuality", path: "sleep.quality", label: "Качество сна" },
+    { key: "morningRecovery", path: "sleep.recovery", label: "Восстановление" },
+    { key: "sleepAmount", path: "sleep.hours", label: "Количество сна" },
+  ],
+  mental: [
+    { key: "mood", path: "mental.mood", label: "Настроение" },
+    { key: "calm", path: "mental.calm", label: "Спокойствие" },
+    { key: "stress", path: "mental.stress", label: "Стресс", invert: true },
+  ],
+  body: [
+    { key: "bodyFeeling", path: "physical.bodyFeeling", label: "Самочувствие" },
+    { key: "activity", path: "physical.mobility", label: "Подвижность" },
+  ],
+};
+
 const SPHERE_META = [
   { id: "productivity", label: "Продуктивность", icon: Target, color: "hsl(158, 64%, 52%)" },
   { id: "focus", label: "Фокус", icon: Zap, color: "hsl(217, 91%, 60%)" },
@@ -155,6 +186,11 @@ const formatDateShort = (iso) => {
 const formatWeekday = (iso) => {
   const d = new Date(iso);
   return d.toLocaleDateString("ru-RU", { weekday: "short" }).slice(0, 2).toUpperCase();
+};
+
+const formatDateFull = (iso) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long" });
 };
 
 function ScoreRing({ value, size = 120, stroke = 8, showLabel = true }) {
@@ -198,7 +234,7 @@ function ScoreRing({ value, size = 120, stroke = 8, showLabel = true }) {
             className="text-3xl font-display font-bold text-white leading-none"
             data-testid="text-overall-value"
           >
-            {value ?? "—"}
+            {value ?? "\u2014"}
           </span>
           <span className="text-[9px] text-muted-foreground uppercase tracking-widest mt-0.5">
             из 100
@@ -322,14 +358,15 @@ function MiniLineChart({ data, color = "hsl(158, 64%, 52%)", height = 100 }) {
   );
 }
 
-function SphereCard({ meta, value, delta }) {
+function SphereCard({ meta, value, delta, onClick }) {
   const Icon = meta.icon;
   const pct = Math.min(Math.max(value || 0, 0), 100);
 
   return (
-    <div
-      className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
+    <button
+      className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3 w-full text-left transition-all active:scale-[0.98]"
       data-testid={`card-sphere-${meta.id}`}
+      onClick={onClick}
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-2 min-w-0">
@@ -363,17 +400,209 @@ function SphereCard({ meta, value, delta }) {
 
       <div className="flex items-center gap-3">
         <span className="text-2xl font-display font-bold text-white leading-none">
-          {value !== null ? value : "—"}
+          {value !== null ? value : "\u2014"}
         </span>
-        <div className="flex-1 h-2 bg-white/5 rounded-full overflow-hidden">
+        <div className="flex-1 h-2.5 bg-white/5 rounded-full overflow-hidden relative">
           <div
             className="h-full rounded-full transition-all duration-700"
             style={{
               width: `${pct}%`,
-              backgroundColor: pct >= 70 ? meta.color : pct >= 45 ? `${meta.color}80` : "rgba(239,68,68,0.5)",
+              backgroundColor: meta.color,
+              opacity: pct >= 45 ? 1 : 0.6,
             }}
           />
+          {value !== null && (
+            <span
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[7px] font-bold text-white/70"
+            >
+              {pct}%
+            </span>
+          )}
         </div>
+      </div>
+    </button>
+  );
+}
+
+function SphereDetailModal({ sphereId, checkins, prevCheckins, onClose }) {
+  const meta = SPHERE_META.find((s) => s.id === sphereId);
+  if (!meta) return null;
+
+  const Icon = meta.icon;
+  const subMetrics = sphereSubMetrics[sphereId] || [];
+  const currentStats = sphereCalc(checkins);
+  const prevStats = sphereCalc(prevCheckins);
+  const value = currentStats?.[sphereId];
+  const prevValue = prevStats?.[sphereId];
+  const delta = value !== null && prevValue !== null ? value - prevValue : null;
+
+  const subValues = subMetrics.map((m) => {
+    const raw = avg(checkins.map((c) => {
+      const v = gv(c.payload, m.key, m.path);
+      if (v === null) return null;
+      return m.invert ? 10 - v : v;
+    }));
+    return { ...m, value: raw !== null ? Math.round(raw * 10) : null };
+  });
+
+  const trendData = useMemo(() => {
+    if (checkins.length < 2) return [];
+    const sorted = [...checkins].sort((a, b) => a.dayISO.localeCompare(b.dayISO));
+    return sorted.map((c) => {
+      const vals = subMetrics.map((m) => {
+        const v = gv(c.payload, m.key, m.path);
+        if (v === null) return null;
+        return m.invert ? 10 - v : v;
+      });
+      return { date: c.dayISO, value: to100(avg(vals)) ?? 0 };
+    });
+  }, [checkins, sphereId]);
+
+  const dayByDay = useMemo(() => {
+    return [...checkins]
+      .sort((a, b) => b.dayISO.localeCompare(a.dayISO))
+      .slice(0, 7)
+      .map((c) => {
+        const vals = subMetrics.map((m) => {
+          const v = gv(c.payload, m.key, m.path);
+          if (v === null) return null;
+          return m.invert ? 10 - v : v;
+        });
+        return {
+          date: c.dayISO,
+          value: to100(avg(vals)) ?? 0,
+        };
+      });
+  }, [checkins, sphereId]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+      <div
+        className="relative w-full max-w-[420px] max-h-[85vh] overflow-y-auto rounded-t-3xl bg-[#0c0c0e] border-t border-white/10 p-5 pb-8 space-y-5 scrollbar-hide"
+        onClick={(e) => e.stopPropagation()}
+        data-testid={`modal-sphere-${sphereId}`}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{ backgroundColor: `${meta.color}20` }}
+            >
+              <Icon className="w-5 h-5" style={{ color: meta.color }} />
+            </div>
+            <div>
+              <h2 className="text-lg font-display font-bold text-white">{meta.label}</h2>
+              <span className="text-xs text-muted-foreground">Детальная аналитика</span>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center"
+            data-testid="button-close-sphere-modal"
+          >
+            <X className="w-4 h-4 text-muted-foreground" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <ScoreRing value={value} size={90} stroke={7} />
+          <div className="flex-1 space-y-1">
+            <div className="text-3xl font-display font-bold text-white">{value ?? "\u2014"}</div>
+            <div
+              className={clsx(
+                "text-sm font-bold",
+                (value || 0) >= 70 ? "text-primary" : (value || 0) >= 45 ? "text-muted-foreground" : "text-red-400"
+              )}
+            >
+              {(value || 0) >= 70 ? "Отлично" : (value || 0) >= 45 ? "Норма" : "Нужно внимание"}
+            </div>
+            {delta !== null && delta !== 0 && (
+              <div className="flex items-center gap-1">
+                {delta > 0 ? (
+                  <ArrowUpRight className="w-3.5 h-3.5 text-primary" />
+                ) : (
+                  <ArrowDownRight className="w-3.5 h-3.5 text-red-400" />
+                )}
+                <span className={clsx("text-xs font-bold", delta > 0 ? "text-primary" : "text-red-400")}>
+                  {delta > 0 ? "+" : ""}{delta} к прошлому периоду
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+            Показатели
+          </h3>
+          {subValues.map((sv) => (
+            <div key={sv.key} className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-white/70">{sv.label}</span>
+                <span className="text-xs font-bold text-white">{sv.value ?? "\u2014"}</span>
+              </div>
+              <div className="h-2 bg-white/5 rounded-full overflow-hidden relative">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${sv.value || 0}%`,
+                    backgroundColor: meta.color,
+                    opacity: (sv.value || 0) >= 45 ? 1 : 0.6,
+                  }}
+                />
+                {sv.value !== null && (
+                  <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[7px] font-bold text-white/60">
+                    {sv.value}%
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {trendData.length >= 2 && (
+          <div className="space-y-2">
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Динамика
+            </h3>
+            <MiniLineChart data={trendData} color={meta.color} height={80} />
+            <div className="flex justify-between text-[8px] text-muted-foreground font-mono px-1">
+              <span>{formatDateShort(trendData[0]?.date)}</span>
+              <span>{formatDateShort(trendData[trendData.length - 1]?.date)}</span>
+            </div>
+          </div>
+        )}
+
+        {dayByDay.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              По дням
+            </h3>
+            <div className="space-y-1.5">
+              {dayByDay.map((d) => (
+                <div key={d.date} className="flex items-center gap-2">
+                  <span className="text-[10px] text-muted-foreground w-14 shrink-0 font-mono">
+                    {formatDateShort(d.date)}
+                  </span>
+                  <div className="flex-1 h-2 bg-white/5 rounded-full overflow-hidden relative">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${d.value}%`,
+                        backgroundColor: meta.color,
+                        opacity: d.value >= 45 ? 1 : 0.6,
+                      }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-bold text-white w-7 text-right shrink-0">
+                    {d.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -408,42 +637,24 @@ export default function Stats() {
   const [period, setPeriod] = useState("7days");
   const [trendSphere, setTrendSphere] = useState("overall");
   const [expandedDay, setExpandedDay] = useState(null);
+  const [selectedSphere, setSelectedSphere] = useState(null);
 
   const [workoutCount, setWorkoutCount] = useState(0);
-  const [totalVolume, setTotalVolume] = useState(0);
 
   useEffect(() => {
     try {
       const stored = localStorage.getItem("workouts");
       if (!stored) return;
       const workouts = JSON.parse(stored);
-      const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
+      const n = period === "day" ? 1 : period === "7days" ? 7 : period === "month" ? 30 : 365;
       const fromISO = isoShift(todayISO, -(n - 1));
       const filtered = workouts.filter((w) => w.date >= fromISO && w.date <= todayISO);
       setWorkoutCount(filtered.length);
-
-      let vol = 0;
-      filtered.forEach((w) => {
-        try {
-          const exList = JSON.parse(w.exercises);
-          exList.forEach((ex) => {
-            const sets = ex.details.split(", ");
-            sets.forEach((s) => {
-              const sep = s.includes("@") ? "@" : "x";
-              const [reps, rest] = s.split(sep);
-              const weight = parseFloat(rest?.replace("кг", "") || "0");
-              const r = parseInt(reps) || 0;
-              vol += r * weight;
-            });
-          });
-        } catch {}
-      });
-      setTotalVolume(Math.round(vol));
     } catch {}
   }, [period, todayISO]);
 
   const { current, previous, currentStats, prevStats } = useMemo(() => {
-    const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
+    const n = period === "day" ? 1 : period === "7days" ? 7 : period === "month" ? 30 : 365;
     const curTo = todayISO;
     const curFrom = isoShift(todayISO, -(n - 1));
     const prevTo = isoShift(curFrom, -1);
@@ -467,6 +678,8 @@ export default function Stats() {
 
   const barData = useMemo(() => {
     if (!current || current.length === 0) return [];
+    if (period === "day") return [];
+
     const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
 
     if (period === "7days") {
@@ -491,7 +704,7 @@ export default function Stats() {
         const avgScore = weekCheckins.length > 0
           ? Math.round(avg(weekCheckins.map((c) => overallDay(c.payload)).filter(Boolean)))
           : 0;
-        weeks.push({ label: `Н${w + 1}`, value: avgScore });
+        weeks.push({ label: `\u041D${w + 1}`, value: avgScore });
       }
       return weeks;
     }
@@ -538,7 +751,7 @@ export default function Stats() {
   const insights = useMemo(() => {
     if (!currentStats || current.length === 0) return [];
     const res = [];
-    const periodLabel = period === "7days" ? "неделю" : period === "month" ? "месяц" : "год";
+    const periodLabel = period === "day" ? "день" : period === "7days" ? "неделю" : period === "month" ? "месяц" : "год";
 
     const sleepD = deltaVal(currentStats.sleep, prevStats?.sleep);
     const mentalD = deltaVal(currentStats.mental, prevStats?.mental);
@@ -566,15 +779,15 @@ export default function Stats() {
 
     const avgStress = avg(current.map((c) => gv(c.payload, "stress", "mental.stress")));
     if (avgStress !== null && avgStress >= 7) {
-      res.push("Уровень стресса повышен — стоит добавить паузы.");
+      res.push("Уровень стресса повышен \u2014 стоит добавить паузы.");
     }
 
     if (currentStats.sleep !== null && currentStats.sleep < 50) {
-      res.push("Сон ниже нормы — влияет на все остальные сферы.");
+      res.push("Сон ниже нормы \u2014 влияет на все остальные сферы.");
     }
 
     if (res.length === 0) res.push("Показатели стабильны. Держишь ровный ритм.");
-    return res.slice(0, 3);
+    return res.slice(0, 4);
   }, [currentStats, prevStats, current, period]);
 
   const advice = useMemo(() => {
@@ -592,7 +805,7 @@ export default function Stats() {
     const overallD = deltaVal(currentStats.overall, prevStats?.overall);
     if (overallD !== null && overallD >= 5)
       return "Отличная динамика! Сохрани текущий ритм и режим.";
-    return "Продолжай отмечать — данные станут точнее через несколько дней.";
+    return "Продолжай отмечать \u2014 данные станут точнее через несколько дней.";
   }, [currentStats, prevStats]);
 
   const history = useMemo(() => {
@@ -623,12 +836,23 @@ export default function Stats() {
     { id: "body", label: "Тело" },
   ];
 
-  const formatVolume = (v) => {
-    if (v >= 1000) return `${(v / 1000).toFixed(1)}т`;
-    return `${v}`;
+  const noData = !currentStats;
+  const isDay = period === "day";
+
+  const dayCheckin = isDay ? current.find((c) => c.dayISO === todayISO) || current[0] || null : null;
+  const dayPayload = dayCheckin?.payload;
+
+  const getStatusText = (v) => {
+    if (v >= 70) return "В ресурсе";
+    if (v >= 45) return "Норма";
+    return "Просадка";
   };
 
-  const noData = !currentStats;
+  const getStatusColor = (v) => {
+    if (v >= 70) return "text-primary";
+    if (v >= 45) return "text-yellow-400";
+    return "text-red-400";
+  };
 
   return (
     <Layout title="Аналитика" showHeader={false}>
@@ -681,7 +905,7 @@ export default function Stats() {
             icon={Calendar}
             label="Чекины"
             value={current.length}
-            sub={`из ${period === "7days" ? 7 : period === "month" ? 30 : 365} дней`}
+            sub={isDay ? formatDateFull(todayISO) : `из ${period === "7days" ? 7 : period === "month" ? 30 : 365} дней`}
             color="hsl(158, 64%, 52%)"
           />
           <SummaryCard
@@ -689,13 +913,6 @@ export default function Stats() {
             label="Тренировки"
             value={workoutCount}
             color="hsl(217, 91%, 60%)"
-          />
-          <SummaryCard
-            icon={Activity}
-            label="Объём"
-            value={totalVolume > 0 ? formatVolume(totalVolume) : "—"}
-            sub={totalVolume > 0 ? "кг" : ""}
-            color="hsl(25, 95%, 53%)"
           />
         </div>
 
@@ -707,29 +924,21 @@ export default function Stats() {
           {currentStats ? (
             <div className="flex items-center gap-5">
               <ScoreRing value={currentStats.overall} size={110} stroke={8} />
-              <div className="flex-1 min-w-0 space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block">
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground block">
                   Общий индекс
                 </span>
                 <div
                   className={clsx(
-                    "text-sm font-bold",
-                    currentStats.overall >= 70
-                      ? "text-primary"
-                      : currentStats.overall >= 45
-                        ? "text-muted-foreground"
-                        : "text-red-400"
+                    "text-xl font-display font-bold",
+                    getStatusColor(currentStats.overall)
                   )}
                   data-testid="text-overall-status"
                 >
-                  {currentStats.overall >= 70
-                    ? "В ресурсе"
-                    : currentStats.overall >= 45
-                      ? "Норма"
-                      : "Просадка"}
+                  {getStatusText(currentStats.overall)}
                 </div>
                 {overallDelta !== null && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {overallDelta >= 0 ? (
                       <ArrowUpRight className="w-4 h-4 text-primary" />
                     ) : (
@@ -737,7 +946,7 @@ export default function Stats() {
                     )}
                     <span
                       className={clsx(
-                        "text-sm font-bold",
+                        "text-base font-bold",
                         overallDelta >= 0 ? "text-primary" : "text-red-400"
                       )}
                       data-testid="text-overall-delta"
@@ -745,8 +954,8 @@ export default function Stats() {
                       {overallDelta > 0 ? "+" : ""}
                       {overallDelta}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">
-                      к прошлому периоду
+                    <span className="text-xs text-muted-foreground">
+                      к прошлому
                     </span>
                   </div>
                 )}
@@ -765,8 +974,71 @@ export default function Stats() {
           )}
         </div>
 
+        {/* Day View: no check-in empty state */}
+        {isDay && !dayPayload && (
+          <div className="rounded-2xl border border-white/5 bg-white/[0.03] py-10 text-center space-y-2">
+            <Calendar className="w-8 h-8 text-muted-foreground/30 mx-auto" />
+            <p className="text-muted-foreground text-sm">Чекин за сегодня не заполнен</p>
+            <p className="text-muted-foreground/60 text-xs">Заполните чекин, чтобы увидеть аналитику дня</p>
+          </div>
+        )}
+
+        {/* Day View: detailed sphere breakdown */}
+        {isDay && dayPayload && currentStats && (
+          <div className="space-y-3" data-testid="day-detail">
+            <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground px-1">
+              Сегодня по сферам
+            </h3>
+            <div className="space-y-2">
+              {SPHERE_META.map((s) => {
+                const val = currentStats[s.id];
+                const Icon = s.icon;
+                const pct = Math.min(Math.max(val || 0, 0), 100);
+                return (
+                  <button
+                    key={s.id}
+                    className="rounded-xl border border-white/5 bg-white/[0.03] p-3 w-full text-left"
+                    onClick={() => setSelectedSphere(s.id)}
+                    data-testid={`day-sphere-${s.id}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${s.color}18` }}
+                      >
+                        <Icon className="w-4 h-4" style={{ color: s.color }} />
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-white">{s.label}</span>
+                          <span className="text-sm font-display font-bold text-white">{val ?? "\u2014"}</span>
+                        </div>
+                        <div className="h-2 bg-white/5 rounded-full overflow-hidden relative">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: s.color,
+                              opacity: pct >= 45 ? 1 : 0.6,
+                            }}
+                          />
+                          {val !== null && (
+                            <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[7px] font-bold text-white/60">
+                              {pct}%
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Daily Activity Bar Chart */}
-        {barData.length > 0 && barData.some((d) => d.value > 0) && (
+        {!isDay && barData.length > 0 && barData.some((d) => d.value > 0) && (
           <div
             className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
             data-testid="card-activity"
@@ -778,8 +1050,8 @@ export default function Stats() {
           </div>
         )}
 
-        {/* Spheres Grid */}
-        {currentStats && (
+        {/* Spheres Grid (non-day periods) */}
+        {!isDay && currentStats && (
           <div className="space-y-2.5" data-testid="grid-spheres">
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground px-1">
               Сферы
@@ -791,6 +1063,7 @@ export default function Stats() {
                   meta={s}
                   value={currentStats[s.id]}
                   delta={deltaVal(currentStats[s.id], prevStats?.[s.id])}
+                  onClick={() => setSelectedSphere(s.id)}
                 />
               ))}
             </div>
@@ -798,7 +1071,7 @@ export default function Stats() {
         )}
 
         {/* Trend Chart */}
-        {trendData.length >= 2 && (
+        {!isDay && trendData.length >= 2 && (
           <div
             className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
             data-testid="card-trend"
@@ -842,20 +1115,22 @@ export default function Stats() {
         {/* Insights */}
         {insights.length > 0 && (
           <div
-            className="rounded-2xl border border-white/5 bg-white/[0.03] p-5 space-y-3"
+            className="rounded-2xl border border-primary/20 bg-primary/[0.06] p-5 space-y-4"
             data-testid="card-insights"
           >
-            <div className="flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-primary" />
-              <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center">
+                <Lightbulb className="w-4.5 h-4.5 text-primary" />
+              </div>
+              <h3 className="text-sm font-display font-bold text-white uppercase tracking-wider">
                 Выводы
               </h3>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-3">
               {insights.map((text, i) => (
                 <div key={i} className="flex gap-3 items-start">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
-                  <p className="text-sm text-white/80 leading-relaxed">
+                  <div className="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0" />
+                  <p className="text-sm text-white/90 leading-relaxed font-medium">
                     {text}
                   </p>
                 </div>
@@ -867,16 +1142,18 @@ export default function Stats() {
         {/* Advice */}
         {advice && (
           <div
-            className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-5"
+            className="rounded-2xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 to-primary/[0.03] p-5"
             data-testid="card-advice"
           >
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp className="w-4 h-4 text-primary" />
-              <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary">
+            <div className="flex items-center gap-2.5 mb-3">
+              <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center">
+                <TrendingUp className="w-4.5 h-4.5 text-primary" />
+              </div>
+              <h3 className="text-sm font-display font-bold text-primary uppercase tracking-wider">
                 Рекомендация
               </h3>
             </div>
-            <p className="text-sm text-white/85 leading-relaxed">
+            <p className="text-base text-white/90 leading-relaxed font-medium">
               {advice}
             </p>
           </div>
@@ -926,7 +1203,7 @@ export default function Stats() {
                         />
                       </div>
                       <span className="text-sm font-bold text-white w-8 text-right shrink-0">
-                        {score ?? "—"}
+                        {score ?? "\u2014"}
                       </span>
                       {isExpanded ? (
                         <ChevronUp className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -945,7 +1222,7 @@ export default function Stats() {
                             <span className="text-[9px] text-muted-foreground w-24 shrink-0 uppercase tracking-widest truncate">
                               {s.label}
                             </span>
-                            <div className="flex-1 h-1 bg-white/5 rounded-full overflow-hidden">
+                            <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden relative">
                               <div
                                 className="h-full rounded-full"
                                 style={{
@@ -956,7 +1233,7 @@ export default function Stats() {
                               />
                             </div>
                             <span className="text-[11px] font-bold text-white w-6 text-right shrink-0">
-                              {dayStats[s.id] !== null ? dayStats[s.id] : "—"}
+                              {dayStats[s.id] !== null ? dayStats[s.id] : "\u2014"}
                             </span>
                           </div>
                         ))}
@@ -969,6 +1246,16 @@ export default function Stats() {
           </div>
         )}
       </div>
+
+      {/* Sphere Detail Modal */}
+      {selectedSphere && (
+        <SphereDetailModal
+          sphereId={selectedSphere}
+          checkins={current}
+          prevCheckins={previous}
+          onClose={() => setSelectedSphere(null)}
+        />
+      )}
     </Layout>
   );
 }
