@@ -1,12 +1,10 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Layout } from "@/components/Layout";
 import {
   ChevronLeft,
   ChevronRight,
   ArrowUpRight,
   ArrowDownRight,
-  ChevronDown,
-  ChevronUp,
   TrendingUp,
   Moon,
   Brain,
@@ -14,6 +12,12 @@ import {
   Target,
   Lightbulb,
   Calendar,
+  Dumbbell,
+  Flame,
+  Zap,
+  Heart,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -23,8 +27,7 @@ import {
 } from "@/data/dataClient";
 
 const PERIODS = [
-  { id: "day", label: "День" },
-  { id: "7days", label: "7 дней" },
+  { id: "7days", label: "Неделя" },
   { id: "month", label: "Месяц" },
   { id: "year", label: "Год" },
 ];
@@ -131,12 +134,11 @@ const sphereCalc = (checkins) => {
 };
 
 const SPHERE_META = [
-  { id: "productivity", label: "Продуктивность", icon: Target },
-  { id: "focus", label: "Фокус", icon: Activity },
-  { id: "sleep", label: "Сон", icon: Moon },
-  { id: "mental", label: "Ментальное", icon: Brain },
-  { id: "body", label: "Физическое", icon: Activity },
-  { id: "overall", label: "Общее", icon: TrendingUp },
+  { id: "productivity", label: "Продуктивность", icon: Target, color: "hsl(158, 64%, 52%)" },
+  { id: "focus", label: "Фокус", icon: Zap, color: "hsl(217, 91%, 60%)" },
+  { id: "sleep", label: "Сон", icon: Moon, color: "hsl(262, 83%, 58%)" },
+  { id: "mental", label: "Ментальное", icon: Brain, color: "hsl(340, 82%, 52%)" },
+  { id: "body", label: "Тело", icon: Heart, color: "hsl(25, 95%, 53%)" },
 ];
 
 const isoShift = (iso, days) => {
@@ -145,26 +147,126 @@ const isoShift = (iso, days) => {
   return d.toISOString().split("T")[0];
 };
 
-const formatDateRu = (iso, todayISO) => {
-  if (iso === todayISO) return "Сегодня";
+const formatDateShort = (iso) => {
   const d = new Date(iso);
   return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 };
 
-const formatDateLong = (iso) => {
+const formatWeekday = (iso) => {
   const d = new Date(iso);
-  return d.toLocaleDateString("ru-RU", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  return d.toLocaleDateString("ru-RU", { weekday: "short" }).slice(0, 2).toUpperCase();
 };
 
-function MiniLineChart({ data, color = "hsl(158, 64%, 52%)", height = 120 }) {
+function ScoreRing({ value, size = 120, stroke = 8, showLabel = true }) {
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const pct = Math.min(Math.max(value || 0, 0), 100) / 100;
+  const offset = circ * (1 - pct);
+  const getColor = (v) => {
+    if (v >= 70) return "hsl(158, 64%, 52%)";
+    if (v >= 45) return "hsl(158, 64%, 35%)";
+    return "hsl(0, 63%, 45%)";
+  };
+
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="transform -rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="rgba(255,255,255,0.04)"
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={getColor(value)}
+          strokeWidth={stroke}
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          style={{ transition: "stroke-dashoffset 0.8s ease" }}
+        />
+      </svg>
+      {showLabel && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span
+            className="text-3xl font-display font-bold text-white leading-none"
+            data-testid="text-overall-value"
+          >
+            {value ?? "—"}
+          </span>
+          <span className="text-[9px] text-muted-foreground uppercase tracking-widest mt-0.5">
+            из 100
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BarChart({ data, height = 140 }) {
+  if (!data || data.length === 0) return null;
+
+  const maxVal = Math.max(...data.map((d) => d.value), 1);
+  const barWidth = Math.min(28, Math.max(8, (320 - data.length * 4) / data.length));
+
+  return (
+    <div data-testid="chart-bars">
+      <div
+        className="flex items-end justify-between gap-1 px-1"
+        style={{ height: `${height}px` }}
+      >
+        {data.map((d, i) => {
+          const h = Math.max(4, (d.value / maxVal) * (height - 28));
+          const isGood = d.value >= 70;
+          const isMid = d.value >= 45;
+          return (
+            <div
+              key={i}
+              className="flex flex-col items-center gap-1 flex-1"
+              data-testid={`bar-${d.label}`}
+            >
+              <span className="text-[8px] font-bold text-muted-foreground">
+                {d.value > 0 ? d.value : ""}
+              </span>
+              <div
+                className={clsx(
+                  "w-full rounded-md transition-all duration-500",
+                  isGood
+                    ? "bg-primary"
+                    : isMid
+                      ? "bg-primary/40"
+                      : d.value > 0
+                        ? "bg-red-400/50"
+                        : "bg-white/[0.03]"
+                )}
+                style={{
+                  height: `${d.value > 0 ? h : 4}px`,
+                  maxWidth: `${barWidth}px`,
+                  margin: "0 auto",
+                }}
+              />
+              <span className="text-[8px] font-bold text-muted-foreground uppercase">
+                {d.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function MiniLineChart({ data, color = "hsl(158, 64%, 52%)", height = 100 }) {
   if (!data || data.length < 2) return null;
-  const W = 320;
+  const W = 340;
   const H = height;
-  const pad = 16;
+  const pad = 12;
   const chartW = W - pad * 2;
   const chartH = H - pad * 2;
   const max = Math.max(...data.map((d) => d.value), 100);
@@ -200,82 +302,154 @@ function MiniLineChart({ data, color = "hsl(158, 64%, 52%)", height = 120 }) {
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.5" />
-          <stop offset="100%" stopColor={color} stopOpacity="0.05" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.4" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
         </linearGradient>
       </defs>
       <path d={areaD} fill={`url(#${gradientId})`} />
-      <path d={pathD} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
-      {points.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r="3.5" fill={color} opacity={i === points.length - 1 ? 1 : 0.6} />
-      ))}
+      <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+      {points.length > 0 && (
+        <circle
+          cx={lastP.x}
+          cy={lastP.y}
+          r="4"
+          fill={color}
+          stroke="rgba(0,0,0,0.3)"
+          strokeWidth="1.5"
+        />
+      )}
     </svg>
   );
 }
 
-function ScoreRing({ value, size = 120, stroke = 8 }) {
-  const r = (size - stroke) / 2;
-  const circ = 2 * Math.PI * r;
-  const pct = Math.min(Math.max(value || 0, 0), 100) / 100;
-  const offset = circ * (1 - pct);
-  const getColor = (v) => {
-    if (v >= 70) return "hsl(158, 64%, 52%)";
-    if (v >= 45) return "hsl(158, 64%, 40%)";
-    return "hsl(0, 63%, 45%)";
-  };
+function SphereCard({ meta, value, delta }) {
+  const Icon = meta.icon;
+  const pct = Math.min(Math.max(value || 0, 0), 100);
 
   return (
-    <svg width={size} height={size} className="transform -rotate-90">
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="rgba(255,255,255,0.05)"
-        strokeWidth={stroke}
-      />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={getColor(value)}
-        strokeWidth={stroke}
-        strokeDasharray={circ}
-        strokeDashoffset={offset}
-        strokeLinecap="round"
-        style={{ transition: "stroke-dashoffset 0.8s ease" }}
-      />
-    </svg>
+    <div
+      className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
+      data-testid={`card-sphere-${meta.id}`}
+    >
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+            style={{ backgroundColor: `${meta.color}15` }}
+          >
+            <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground truncate">
+            {meta.label}
+          </span>
+        </div>
+        {delta !== null && delta !== 0 && (
+          <span
+            className={clsx(
+              "text-[10px] font-bold flex items-center gap-0.5 shrink-0",
+              delta > 0 ? "text-primary" : "text-red-400"
+            )}
+          >
+            {delta > 0 ? (
+              <ArrowUpRight className="w-3 h-3" />
+            ) : (
+              <ArrowDownRight className="w-3 h-3" />
+            )}
+            {delta > 0 ? "+" : ""}
+            {delta}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <span className="text-2xl font-display font-bold text-white leading-none">
+          {value !== null ? value : "—"}
+        </span>
+        <div className="flex-1 h-2 bg-white/5 rounded-full overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-700"
+            style={{
+              width: `${pct}%`,
+              backgroundColor: pct >= 70 ? meta.color : pct >= 45 ? `${meta.color}80` : "rgba(239,68,68,0.5)",
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SummaryCard({ icon: Icon, label, value, sub, color = "hsl(158, 64%, 52%)" }) {
+  return (
+    <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-3.5 space-y-2 flex-1 min-w-0">
+      <div
+        className="w-8 h-8 rounded-xl flex items-center justify-center"
+        style={{ backgroundColor: `${color}12` }}
+      >
+        <Icon className="w-4 h-4" style={{ color }} />
+      </div>
+      <div>
+        <span className="text-xl font-display font-bold text-white block leading-none">
+          {value}
+        </span>
+        <span className="text-[9px] text-muted-foreground uppercase tracking-widest mt-0.5 block">
+          {label}
+        </span>
+      </div>
+      {sub && (
+        <span className="text-[9px] text-muted-foreground block">{sub}</span>
+      )}
+    </div>
   );
 }
 
 export default function Stats() {
   const todayISO = getTodayISO();
   const [period, setPeriod] = useState("7days");
-  const [selectedDay, setSelectedDay] = useState(todayISO);
   const [trendSphere, setTrendSphere] = useState("overall");
   const [expandedDay, setExpandedDay] = useState(null);
 
-  const { current, previous, currentStats, prevStats } = useMemo(() => {
-    let cur = [];
-    let prev = [];
+  const [workoutCount, setWorkoutCount] = useState(0);
+  const [totalVolume, setTotalVolume] = useState(0);
 
-    if (period === "day") {
-      const d = getCheckin(selectedDay);
-      cur = d ? [{ dayISO: selectedDay, payload: d }] : [];
-      const yISO = isoShift(selectedDay, -1);
-      const y = getCheckin(yISO);
-      prev = y ? [{ dayISO: yISO, payload: y }] : [];
-    } else {
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("workouts");
+      if (!stored) return;
+      const workouts = JSON.parse(stored);
       const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
-      const curTo = todayISO;
-      const curFrom = isoShift(todayISO, -(n - 1));
-      const prevTo = isoShift(curFrom, -1);
-      const prevFrom = isoShift(prevTo, -(n - 1));
-      cur = listCheckinsInRange(curFrom, curTo);
-      prev = listCheckinsInRange(prevFrom, prevTo);
-    }
+      const fromISO = isoShift(todayISO, -(n - 1));
+      const filtered = workouts.filter((w) => w.date >= fromISO && w.date <= todayISO);
+      setWorkoutCount(filtered.length);
+
+      let vol = 0;
+      filtered.forEach((w) => {
+        try {
+          const exList = JSON.parse(w.exercises);
+          exList.forEach((ex) => {
+            const sets = ex.details.split(", ");
+            sets.forEach((s) => {
+              const sep = s.includes("@") ? "@" : "x";
+              const [reps, rest] = s.split(sep);
+              const weight = parseFloat(rest?.replace("кг", "") || "0");
+              const r = parseInt(reps) || 0;
+              vol += r * weight;
+            });
+          });
+        } catch {}
+      });
+      setTotalVolume(Math.round(vol));
+    } catch {}
+  }, [period, todayISO]);
+
+  const { current, previous, currentStats, prevStats } = useMemo(() => {
+    const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
+    const curTo = todayISO;
+    const curFrom = isoShift(todayISO, -(n - 1));
+    const prevTo = isoShift(curFrom, -1);
+    const prevFrom = isoShift(prevTo, -(n - 1));
+    const cur = listCheckinsInRange(curFrom, curTo);
+    const prev = listCheckinsInRange(prevFrom, prevTo);
 
     return {
       current: cur,
@@ -283,27 +457,62 @@ export default function Stats() {
       currentStats: sphereCalc(cur),
       prevStats: sphereCalc(prev),
     };
-  }, [period, selectedDay, todayISO]);
+  }, [period, todayISO]);
 
-  const delta = (curr, prev) => {
+  const deltaVal = (curr, prev) => {
     if (curr === null || curr === undefined || prev === null || prev === undefined) return null;
     const d = curr - prev;
     return Number.isNaN(d) ? null : d;
   };
 
-  const getStatus = (val) => {
-    if (val >= 70) return { label: "ресурс", color: "text-primary" };
-    if (val >= 45) return { label: "норма", color: "text-muted-foreground" };
-    return { label: "просадка", color: "text-red-400" };
-  };
+  const barData = useMemo(() => {
+    if (!current || current.length === 0) return [];
+    const n = period === "7days" ? 7 : period === "month" ? 30 : 365;
 
-  const changeDay = (d) => {
-    const next = isoShift(selectedDay, d);
-    if (next <= todayISO) setSelectedDay(next);
-  };
+    if (period === "7days") {
+      const days = [];
+      for (let i = n - 1; i >= 0; i--) {
+        const iso = isoShift(todayISO, -i);
+        const entry = current.find((c) => c.dayISO === iso);
+        const score = entry ? overallDay(entry.payload) : 0;
+        days.push({ label: formatWeekday(iso), value: score || 0 });
+      }
+      return days;
+    }
+
+    if (period === "month") {
+      const weeks = [];
+      for (let w = 0; w < 4; w++) {
+        const weekStart = isoShift(todayISO, -(27 - w * 7));
+        const weekEnd = isoShift(weekStart, 6);
+        const weekCheckins = current.filter(
+          (c) => c.dayISO >= weekStart && c.dayISO <= weekEnd
+        );
+        const avgScore = weekCheckins.length > 0
+          ? Math.round(avg(weekCheckins.map((c) => overallDay(c.payload)).filter(Boolean)))
+          : 0;
+        weeks.push({ label: `Н${w + 1}`, value: avgScore });
+      }
+      return weeks;
+    }
+
+    const months = [];
+    for (let m = 11; m >= 0; m--) {
+      const d = new Date(todayISO);
+      d.setMonth(d.getMonth() - m);
+      const mStr = d.toISOString().split("T")[0].slice(0, 7);
+      const monthCheckins = current.filter((c) => c.dayISO.startsWith(mStr));
+      const avgScore = monthCheckins.length > 0
+        ? Math.round(avg(monthCheckins.map((c) => overallDay(c.payload)).filter(Boolean)))
+        : 0;
+      const label = d.toLocaleDateString("ru-RU", { month: "short" }).slice(0, 3);
+      months.push({ label, value: avgScore });
+    }
+    return months;
+  }, [current, period, todayISO]);
 
   const trendData = useMemo(() => {
-    if (period === "day" || !current || current.length < 2) return [];
+    if (!current || current.length < 2) return [];
     const sorted = [...current].sort((a, b) => a.dayISO.localeCompare(b.dayISO));
 
     return sorted.map((c) => {
@@ -329,14 +538,13 @@ export default function Stats() {
   const insights = useMemo(() => {
     if (!currentStats || current.length === 0) return [];
     const res = [];
-    const periodLabel =
-      period === "day" ? "день" : period === "7days" ? "неделю" : period === "month" ? "месяц" : "год";
+    const periodLabel = period === "7days" ? "неделю" : period === "month" ? "месяц" : "год";
 
-    const sleepD = delta(currentStats.sleep, prevStats?.sleep);
-    const mentalD = delta(currentStats.mental, prevStats?.mental);
-    const prodD = delta(currentStats.productivity, prevStats?.productivity);
-    const overallD = delta(currentStats.overall, prevStats?.overall);
-    const focusD = delta(currentStats.focus, prevStats?.focus);
+    const sleepD = deltaVal(currentStats.sleep, prevStats?.sleep);
+    const mentalD = deltaVal(currentStats.mental, prevStats?.mental);
+    const prodD = deltaVal(currentStats.productivity, prevStats?.productivity);
+    const overallD = deltaVal(currentStats.overall, prevStats?.overall);
+    const focusD = deltaVal(currentStats.focus, prevStats?.focus);
 
     if (overallD !== null && overallD >= 5) {
       res.push(`За ${periodLabel} общий индекс вырос на ${overallD} пунктов.`);
@@ -358,15 +566,15 @@ export default function Stats() {
 
     const avgStress = avg(current.map((c) => gv(c.payload, "stress", "mental.stress")));
     if (avgStress !== null && avgStress >= 7) {
-      res.push("Уровень стресса повышен — стоит добавить паузы и разгрузку.");
+      res.push("Уровень стресса повышен — стоит добавить паузы.");
     }
 
     if (currentStats.sleep !== null && currentStats.sleep < 50) {
-      res.push("Сон ниже нормы — это влияет на все остальные сферы.");
+      res.push("Сон ниже нормы — влияет на все остальные сферы.");
     }
 
     if (res.length === 0) res.push("Показатели стабильны. Держишь ровный ритм.");
-    return res.slice(0, 4);
+    return res.slice(0, 3);
   }, [currentStats, prevStats, current, period]);
 
   const advice = useMemo(() => {
@@ -381,18 +589,30 @@ export default function Stats() {
       return "Сделай хотя бы 15-минутную прогулку или лёгкую растяжку.";
     if (currentStats.productivity !== null && currentStats.productivity < 50)
       return "Выбери одну главную задачу на завтра и начни с неё.";
-    const overallD = delta(currentStats.overall, prevStats?.overall);
+    const overallD = deltaVal(currentStats.overall, prevStats?.overall);
     if (overallD !== null && overallD >= 5)
       return "Отличная динамика! Сохрани текущий ритм и режим.";
-    return "Продолжай заполнять тесты — данные станут точнее через несколько дней.";
+    return "Продолжай отмечать — данные станут точнее через несколько дней.";
   }, [currentStats, prevStats]);
 
   const history = useMemo(() => {
-    if (period === "day") return [];
+    if (!current || current.length === 0) return [];
     return [...current].sort((a, b) => b.dayISO.localeCompare(a.dayISO)).slice(0, 14);
-  }, [current, period]);
+  }, [current]);
 
-  const overallDelta = delta(currentStats?.overall, prevStats?.overall);
+  const overallDelta = deltaVal(currentStats?.overall, prevStats?.overall);
+
+  const streak = useMemo(() => {
+    let count = 0;
+    let day = todayISO;
+    while (true) {
+      const c = getCheckin(day);
+      if (!c) break;
+      count++;
+      day = isoShift(day, -1);
+    }
+    return count;
+  }, [todayISO]);
 
   const TREND_TABS = [
     { id: "overall", label: "Общее" },
@@ -400,20 +620,38 @@ export default function Stats() {
     { id: "focus", label: "Фокус" },
     { id: "sleep", label: "Сон" },
     { id: "mental", label: "Ментал." },
-    { id: "body", label: "Физич." },
+    { id: "body", label: "Тело" },
   ];
 
+  const formatVolume = (v) => {
+    if (v >= 1000) return `${(v / 1000).toFixed(1)}т`;
+    return `${v}`;
+  };
+
+  const noData = !currentStats;
+
   return (
-    <Layout title="Статистика" showHeader={false}>
+    <Layout title="Аналитика" showHeader={false}>
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6 space-y-4">
-        {/* Header */}
-        <header className="space-y-3">
-          <h1
-            className="text-3xl font-display font-bold text-white"
-            data-testid="text-stats-title"
-          >
-            Статистика
-          </h1>
+        <header className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h1
+              className="text-2xl font-display font-bold text-white"
+              data-testid="text-stats-title"
+            >
+              Аналитика
+            </h1>
+            <div className="flex items-center gap-1.5">
+              {streak > 0 && (
+                <div className="flex items-center gap-1 bg-primary/10 px-2.5 py-1 rounded-lg">
+                  <Flame className="w-3.5 h-3.5 text-primary" />
+                  <span className="text-xs font-bold text-primary" data-testid="text-streak">
+                    {streak}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
 
           <div
             className="flex bg-white/[0.03] p-1 rounded-xl border border-white/5"
@@ -435,75 +673,71 @@ export default function Stats() {
               </button>
             ))}
           </div>
-
-          {period === "day" && (
-            <div className="flex items-center justify-between bg-white/[0.03] p-2 rounded-xl border border-white/5">
-              <button
-                onClick={() => changeDay(-1)}
-                className="p-2 rounded-lg text-muted-foreground"
-                data-testid="button-day-prev"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <span
-                className="text-xs font-bold text-white uppercase tracking-widest"
-                data-testid="text-selected-day"
-              >
-                {formatDateRu(selectedDay, todayISO)}
-              </span>
-              <button
-                onClick={() => changeDay(1)}
-                disabled={selectedDay === todayISO}
-                className="p-2 rounded-lg text-muted-foreground disabled:opacity-20"
-                data-testid="button-day-next"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-          )}
         </header>
 
-        {/* Card 1 — Overall Index with Ring */}
+        {/* Summary Activity Cards */}
+        <div className="flex gap-2.5" data-testid="summary-cards">
+          <SummaryCard
+            icon={Calendar}
+            label="Чекины"
+            value={current.length}
+            sub={`из ${period === "7days" ? 7 : period === "month" ? 30 : 365} дней`}
+            color="hsl(158, 64%, 52%)"
+          />
+          <SummaryCard
+            icon={Dumbbell}
+            label="Тренировки"
+            value={workoutCount}
+            color="hsl(217, 91%, 60%)"
+          />
+          <SummaryCard
+            icon={Activity}
+            label="Объём"
+            value={totalVolume > 0 ? formatVolume(totalVolume) : "—"}
+            sub={totalVolume > 0 ? "кг" : ""}
+            color="hsl(25, 95%, 53%)"
+          />
+        </div>
+
+        {/* Overall Index Card */}
         <div
-          className="rounded-2xl border border-white/5 bg-white/[0.03] p-6"
+          className="rounded-2xl border border-white/5 bg-white/[0.03] p-5"
           data-testid="card-overall"
         >
           {currentStats ? (
-            <div className="flex items-center gap-6">
-              <div className="relative shrink-0">
-                <ScoreRing value={currentStats.overall} size={100} stroke={7} />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span
-                    className="text-3xl font-display font-bold text-white"
-                    data-testid="text-overall-value"
-                  >
-                    {currentStats.overall}
-                  </span>
-                </div>
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-1">
+            <div className="flex items-center gap-5">
+              <ScoreRing value={currentStats.overall} size={110} stroke={8} />
+              <div className="flex-1 min-w-0 space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block">
                   Общий индекс
                 </span>
                 <div
                   className={clsx(
-                    "text-sm font-bold uppercase tracking-widest mb-2",
-                    getStatus(currentStats.overall).color
+                    "text-sm font-bold",
+                    currentStats.overall >= 70
+                      ? "text-primary"
+                      : currentStats.overall >= 45
+                        ? "text-muted-foreground"
+                        : "text-red-400"
                   )}
                   data-testid="text-overall-status"
                 >
-                  {getStatus(currentStats.overall).label}
+                  {currentStats.overall >= 70
+                    ? "В ресурсе"
+                    : currentStats.overall >= 45
+                      ? "Норма"
+                      : "Просадка"}
                 </div>
                 {overallDelta !== null && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     {overallDelta >= 0 ? (
-                      <ArrowUpRight className="w-3.5 h-3.5 text-primary" />
+                      <ArrowUpRight className="w-4 h-4 text-primary" />
                     ) : (
-                      <ArrowDownRight className="w-3.5 h-3.5 text-red-400" />
+                      <ArrowDownRight className="w-4 h-4 text-red-400" />
                     )}
                     <span
                       className={clsx(
-                        "text-xs font-bold",
+                        "text-sm font-bold",
                         overallDelta >= 0 ? "text-primary" : "text-red-400"
                       )}
                       data-testid="text-overall-delta"
@@ -512,93 +746,68 @@ export default function Stats() {
                       {overallDelta}
                     </span>
                     <span className="text-[10px] text-muted-foreground">
-                      к прошлому
+                      к прошлому периоду
                     </span>
                   </div>
                 )}
               </div>
             </div>
           ) : (
-            <div className="py-6 text-center">
+            <div className="py-8 text-center space-y-2">
+              <Activity className="w-8 h-8 text-muted-foreground/30 mx-auto" />
               <p className="text-muted-foreground text-sm">
                 Нет данных за период
+              </p>
+              <p className="text-muted-foreground/60 text-xs">
+                Заполните ежедневный чекин
               </p>
             </div>
           )}
         </div>
 
-        {/* Card 2 — Spheres Grid 2×3 */}
-        {currentStats && (
-          <div className="grid grid-cols-2 gap-2.5" data-testid="grid-spheres">
-            {SPHERE_META.map((s) => {
-              const val = currentStats[s.id];
-              const dp = delta(val, prevStats?.[s.id]);
-              const Icon = s.icon;
-              return (
-                <div
-                  key={s.id}
-                  className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2"
-                  data-testid={`card-sphere-${s.id}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center">
-                      <Icon className="w-3.5 h-3.5 text-primary" />
-                    </div>
-                    <span className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground truncate">
-                      {s.label}
-                    </span>
-                  </div>
-                  <div className="flex items-end justify-between gap-1">
-                    <span className="text-2xl font-display font-bold text-white leading-none">
-                      {val !== null ? val : "—"}
-                    </span>
-                    {dp !== null && dp !== 0 && (
-                      <span
-                        className={clsx(
-                          "text-[10px] font-bold flex items-center gap-0.5 pb-0.5",
-                          dp > 0 ? "text-primary" : "text-red-400"
-                        )}
-                      >
-                        {dp > 0 ? (
-                          <ArrowUpRight className="w-3 h-3" />
-                        ) : (
-                          <ArrowDownRight className="w-3 h-3" />
-                        )}
-                        {dp > 0 ? "+" : ""}
-                        {dp}
-                      </span>
-                    )}
-                  </div>
-                  {val !== null && (
-                    <div className="h-1 bg-white/5 rounded-full overflow-hidden">
-                      <div
-                        className={clsx(
-                          "h-full rounded-full transition-all duration-700",
-                          val >= 70 ? "bg-primary" : val >= 45 ? "bg-primary/50" : "bg-red-400/70"
-                        )}
-                        style={{ width: `${val}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+        {/* Daily Activity Bar Chart */}
+        {barData.length > 0 && barData.some((d) => d.value > 0) && (
+          <div
+            className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
+            data-testid="card-activity"
+          >
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Активность по дням
+            </h3>
+            <BarChart data={barData} height={period === "year" ? 120 : 130} />
           </div>
         )}
 
-        {/* Card 3 — Trend Chart */}
+        {/* Spheres Grid */}
+        {currentStats && (
+          <div className="space-y-2.5" data-testid="grid-spheres">
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground px-1">
+              Сферы
+            </h3>
+            <div className="grid grid-cols-1 gap-2.5">
+              {SPHERE_META.map((s) => (
+                <SphereCard
+                  key={s.id}
+                  meta={s}
+                  value={currentStats[s.id]}
+                  delta={deltaVal(currentStats[s.id], prevStats?.[s.id])}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Trend Chart */}
         {trendData.length >= 2 && (
           <div
             className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
             data-testid="card-trend"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                Динамика
-              </h3>
-            </div>
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Динамика
+            </h3>
 
-            <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-hide">
+            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
               {TREND_TABS.map((t) => (
                 <button
                   key={t.id}
@@ -616,16 +825,21 @@ export default function Stats() {
               ))}
             </div>
 
-            <MiniLineChart data={trendData} />
+            <MiniLineChart
+              data={trendData}
+              color={
+                SPHERE_META.find((s) => s.id === trendSphere)?.color || "hsl(158, 64%, 52%)"
+              }
+            />
 
             <div className="flex justify-between text-[8px] text-muted-foreground font-mono px-1">
-              <span>{formatDateRu(trendData[0]?.date, todayISO)}</span>
-              <span>{formatDateRu(trendData[trendData.length - 1]?.date, todayISO)}</span>
+              <span>{formatDateShort(trendData[0]?.date)}</span>
+              <span>{formatDateShort(trendData[trendData.length - 1]?.date)}</span>
             </div>
           </div>
         )}
 
-        {/* Card 4 — Insights */}
+        {/* Insights */}
         {insights.length > 0 && (
           <div
             className="rounded-2xl border border-white/5 bg-white/[0.03] p-5 space-y-3"
@@ -637,13 +851,10 @@ export default function Stats() {
                 Выводы
               </h3>
             </div>
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {insights.map((text, i) => (
-                <div
-                  key={i}
-                  className="flex gap-3 items-start"
-                >
-                  <div className="w-1 h-1 rounded-full bg-primary mt-2 shrink-0" />
+                <div key={i} className="flex gap-3 items-start">
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
                   <p className="text-sm text-white/80 leading-relaxed">
                     {text}
                   </p>
@@ -653,25 +864,25 @@ export default function Stats() {
           </div>
         )}
 
-        {/* Card 5 — Advice */}
+        {/* Advice */}
         {advice && (
           <div
-            className="rounded-2xl border border-primary/20 bg-primary/[0.05] p-5"
+            className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-5"
             data-testid="card-advice"
           >
             <div className="flex items-center gap-2 mb-2">
               <TrendingUp className="w-4 h-4 text-primary" />
               <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary">
-                Совет на завтра
+                Рекомендация
               </h3>
             </div>
-            <p className="text-sm text-white/90 leading-relaxed">
+            <p className="text-sm text-white/85 leading-relaxed">
               {advice}
             </p>
           </div>
         )}
 
-        {/* Card 6 — History */}
+        {/* History */}
         {history.length > 0 && (
           <div
             className="rounded-2xl border border-white/5 bg-white/[0.03] overflow-hidden"
@@ -687,7 +898,7 @@ export default function Stats() {
               {history.map((entry) => {
                 const score = overallDay(entry.payload);
                 const isExpanded = expandedDay === entry.dayISO;
-                const dayStats = sphereCalc([entry]);
+                const dayStats = isExpanded ? sphereCalc([entry]) : null;
 
                 return (
                   <div key={entry.dayISO}>
@@ -698,8 +909,8 @@ export default function Stats() {
                       className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
                       data-testid={`history-day-${entry.dayISO}`}
                     >
-                      <span className="text-xs text-muted-foreground w-20 shrink-0 font-mono">
-                        {formatDateLong(entry.dayISO)}
+                      <span className="text-[11px] text-muted-foreground w-16 shrink-0 font-mono">
+                        {formatDateShort(entry.dayISO)}
                       </span>
                       <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
                         <div
@@ -718,31 +929,37 @@ export default function Stats() {
                         {score ?? "—"}
                       </span>
                       {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />
+                        <ChevronUp className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+                        <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                       )}
                     </button>
 
                     {isExpanded && dayStats && (
-                      <div className="px-4 pb-3 grid grid-cols-3 gap-2">
-                        {SPHERE_META.filter((s) => s.id !== "overall").map(
-                          (s) => (
-                            <div
-                              key={s.id}
-                              className="rounded-xl bg-white/[0.03] p-2.5 text-center"
-                            >
-                              <span className="text-[8px] font-bold uppercase tracking-widest text-muted-foreground block mb-1">
-                                {s.label}
-                              </span>
-                              <span className="text-base font-display font-bold text-white">
-                                {dayStats[s.id] !== null
-                                  ? dayStats[s.id]
-                                  : "—"}
-                              </span>
+                      <div className="px-4 pb-3 space-y-1.5">
+                        {SPHERE_META.map((s) => (
+                          <div
+                            key={s.id}
+                            className="flex items-center gap-2"
+                          >
+                            <span className="text-[9px] text-muted-foreground w-24 shrink-0 uppercase tracking-widest truncate">
+                              {s.label}
+                            </span>
+                            <div className="flex-1 h-1 bg-white/5 rounded-full overflow-hidden">
+                              <div
+                                className="h-full rounded-full"
+                                style={{
+                                  width: `${dayStats[s.id] || 0}%`,
+                                  backgroundColor: s.color,
+                                  opacity: (dayStats[s.id] || 0) >= 45 ? 1 : 0.5,
+                                }}
+                              />
                             </div>
-                          )
-                        )}
+                            <span className="text-[11px] font-bold text-white w-6 text-right shrink-0">
+                              {dayStats[s.id] !== null ? dayStats[s.id] : "—"}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
