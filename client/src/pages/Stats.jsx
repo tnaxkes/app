@@ -634,7 +634,7 @@ function SummaryCard({ icon: Icon, label, value, sub, color = "hsl(158, 64%, 52%
 
 export default function Stats() {
   const todayISO = getTodayISO();
-  const [period, setPeriod] = useState("7days");
+  const [period, setPeriod] = useState("day");
   const [trendSphere, setTrendSphere] = useState("overall");
   const [expandedDay, setExpandedDay] = useState(null);
   const [selectedSphere, setSelectedSphere] = useState(null);
