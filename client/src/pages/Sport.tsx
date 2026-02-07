@@ -4,7 +4,8 @@ import { Layout } from "@/components/Layout";
 import {
   Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp,
   ClipboardList, Save, Trophy, TrendingUp, ArrowUpRight, ArrowDownRight,
-  Calendar, BarChart3, Flame, Target, Weight, Zap,
+  Calendar, BarChart3, Flame, Target, Weight, Zap, AlertTriangle, Activity,
+  ShieldCheck, ShieldAlert, ShieldX,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
@@ -113,29 +114,6 @@ function generateMonthInsight(data: { workoutCount: number; avgPerWeek: number; 
   }
 
   if (insights.length === 0) insights.push("Тренировки идут стабильно");
-  return insights.slice(0, 2);
-}
-
-function generate3MonthInsight(data: { monthlyWorkouts: number[]; monthlyVolumes: number[]; growthMonths: number; declineMonths: number; drivers: string[]; blockers: string[] }): string[] {
-  const insights: string[] = [];
-  const { growthMonths, declineMonths, drivers, blockers } = data;
-
-  if (growthMonths >= 2) {
-    insights.push("Устойчивый рост — система работает");
-  } else if (growthMonths === 1 && declineMonths === 1) {
-    insights.push("Прогресс нестабилен — были провалы");
-  } else if (declineMonths >= 2) {
-    insights.push("Спад — программа требует пересмотра");
-  }
-
-  if (drivers.length > 0 && drivers.length <= 2) {
-    insights.push(`Рост держится за счёт ${drivers.length} упражнений`);
-  }
-  if (blockers.length > 0) {
-    insights.push(`${blockers.length} упражнений тормозят прогресс`);
-  }
-
-  if (insights.length === 0) insights.push("Продолжайте текущий курс");
   return insights.slice(0, 2);
 }
 
@@ -339,73 +317,194 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
   const threeMonthAnalytics = useMemo(() => {
     if (analyticsPeriod !== "3months") return null;
 
-    const monthBuckets: { workouts: any[]; volume: number; intensity: number }[] = [];
-    for (let i = 2; i >= 0; i--) {
-      const monthEnd = isoShift(todayISO, -i * 30);
-      const monthStart = isoShift(monthEnd, -29);
-      const mWorkouts = filtered.filter(w => w.date >= monthStart && w.date <= monthEnd);
-      let vol = 0;
-      let maxW = 0;
-      mWorkouts.forEach(w => {
-        vol += getWorkoutVolume(w);
+    const m1End = todayISO;
+    const m1Start = isoShift(todayISO, -29);
+    const m2End = isoShift(todayISO, -30);
+    const m2Start = isoShift(todayISO, -59);
+    const m3End = isoShift(todayISO, -60);
+    const m3Start = isoShift(todayISO, -89);
+
+    const m1w = filtered.filter(w => w.date >= m1Start && w.date <= m1End);
+    const m2w = filtered.filter(w => w.date >= m2Start && w.date <= m2End);
+    const m3w = filtered.filter(w => w.date >= m3Start && w.date <= m3End);
+    const buckets = [m3w, m2w, m1w];
+
+    const bucketVolumes = buckets.map(bw => bw.reduce((a, w) => a + getWorkoutVolume(w), 0));
+
+    const allExKeys = new Set<string>();
+    filtered.forEach(w => {
+      try {
+        const exList = JSON.parse(w.exercises);
+        exList.forEach((ex: any) => { allExKeys.add(ex.key || ex.name.toLowerCase().trim().replace(/\s+/g, "_")); });
+      } catch {}
+    });
+    const allKeys = Array.from(allExKeys);
+
+    const exKeyCount = new Map<string, number>();
+    allKeys.forEach(k => {
+      const count = filtered.filter(w => {
         try {
           const exList = JSON.parse(w.exercises);
-          exList.forEach((ex: any) => {
-            parseSets(ex.details).forEach(s => { if (s.weight > maxW) maxW = s.weight; });
-          });
-        } catch {}
-      });
-      monthBuckets.push({ workouts: mWorkouts, volume: Math.round(vol), intensity: maxW });
-    }
-
-    const avgWorkoutsPerMonth = Math.round(filtered.length / 3 * 10) / 10;
-
-    const avgVolumes = monthBuckets.map(m => m.workouts.length > 0 ? m.volume / m.workouts.length : 0);
-    const volChange = avgVolumes[0] > 0 ? Math.round(((avgVolumes[2] - avgVolumes[0]) / avgVolumes[0]) * 100) : 0;
-    const intensities = monthBuckets.map(m => m.intensity);
-    const intChange = intensities[0] > 0 ? Math.round(((intensities[2] - intensities[0]) / intensities[0]) * 100) : 0;
-
-    let growthMonths = 0;
-    let declineMonths = 0;
-    for (let i = 1; i < monthBuckets.length; i++) {
-      if (monthBuckets[i].volume > monthBuckets[i - 1].volume * 1.05) growthMonths++;
-      else if (monthBuckets[i].volume < monthBuckets[i - 1].volume * 0.95) declineMonths++;
-    }
-
-    const hadDrop = monthBuckets.some((m, i) => i > 0 && m.volume < monthBuckets[i - 1].volume * 0.7);
-
-    const drivers: string[] = [];
-    const blockers: string[] = [];
-    exerciseHistory.forEach(h => {
-      let growthCount = 0;
-      let prevVol = 0;
-      for (let i = 0; i < 3; i++) {
-        const curVol = monthBuckets[i].workouts.reduce((a, w) => a + getExerciseMetric(w, h.key).volume, 0);
-        if (i > 0 && curVol > prevVol * 1.05) growthCount++;
-        else if (i > 0 && curVol < prevVol * 0.95 && prevVol > 0) {
-          if (i === 2) blockers.push(h.name);
-        }
-        prevVol = curVol;
-      }
-      if (growthCount >= 2) drivers.push(h.name);
+          return exList.some((ex: any) => (ex.key || ex.name.toLowerCase().trim().replace(/\s+/g, "_")) === k);
+        } catch { return false; }
+      }).length;
+      exKeyCount.set(k, count);
     });
+    const noiseKeys = allKeys.filter(k => (exKeyCount.get(k) || 0) === 1);
+    const noisePct = allKeys.length > 0 ? Math.round((noiseKeys.length / allKeys.length) * 100) : 0;
 
-    const monthLabels = monthBuckets.map((_, i) => {
+    const trendNotFalling = bucketVolumes[2] >= bucketVolumes[0];
+
+    const sortedAll = [...filtered].sort((a, b) => a.date.localeCompare(b.date));
+    const emptyWorkouts = sortedAll.filter(w => {
+      try {
+        const exList = JSON.parse(w.exercises);
+        const comparableExercises = exList.filter((ex: any) => {
+          const key = ex.key || ex.name.toLowerCase().trim().replace(/\s+/g, "_");
+          return sortedAll.some(pw => {
+            if (pw.date >= w.date || pw.id === w.id) return false;
+            try {
+              return JSON.parse(pw.exercises).some((pe: any) => (pe.key || pe.name.toLowerCase().trim().replace(/\s+/g, "_")) === key);
+            } catch { return false; }
+          });
+        });
+        if (comparableExercises.length === 0) return false;
+        return !comparableExercises.some((ex: any) => {
+          const key = ex.key || ex.name.toLowerCase().trim().replace(/\s+/g, "_");
+          const prevW = sortedAll.filter(pw => {
+            if (pw.date >= w.date || pw.id === w.id) return false;
+            try {
+              return JSON.parse(pw.exercises).some((pe: any) => (pe.key || pe.name.toLowerCase().trim().replace(/\s+/g, "_")) === key);
+            } catch { return false; }
+          }).sort((a: any, b: any) => b.date.localeCompare(a.date))[0];
+          if (!prevW) return false;
+          const curMetric = getExerciseMetric(w, key).volume;
+          const prevMetric = getExerciseMetric(prevW, key).volume;
+          return prevMetric > 0 && curMetric >= prevMetric;
+        });
+      } catch { return false; }
+    });
+    const emptyPct = filtered.length > 0 ? Math.round((emptyWorkouts.length / filtered.length) * 100) : 0;
+
+    let violations = 0;
+    if (!trendNotFalling) violations++;
+    if (emptyPct >= 25) violations++;
+    if (noisePct >= 35) violations++;
+
+    let systemStatus: "works" | "unstable" | "broken" = "works";
+    let systemLabel = "";
+    if (filtered.length < 4 || violations >= 3) {
+      systemStatus = "broken";
+      systemLabel = filtered.length < 4 ? "Слишком мало тренировок" : "Много проблем: нет роста, пропуски, шум";
+    } else if (violations >= 1) {
+      systemStatus = "unstable";
+      const reasons: string[] = [];
+      if (!trendNotFalling) reasons.push("нагрузка падает");
+      if (emptyPct >= 25) reasons.push("много пустых тренировок");
+      if (noisePct >= 35) reasons.push("много случайных упражнений");
+      systemLabel = reasons.join(", ");
+    } else {
+      systemLabel = "Нагрузка растёт, тренировки регулярны";
+    }
+
+    const trendDirection: "up" | "flat" | "down" =
+      bucketVolumes[2] > bucketVolumes[0] * 1.05 ? "up" :
+      bucketVolumes[2] < bucketVolumes[0] * 0.95 ? "down" : "flat";
+
+    const monthLabels = buckets.map((_, i) => {
       const d = new Date(todayISO);
       d.setDate(d.getDate() - (2 - i) * 30);
       return getMonthLabel(d.toISOString().split("T")[0]);
     });
 
-    const insights = generate3MonthInsight({
-      monthlyWorkouts: monthBuckets.map(m => m.workouts.length),
-      monthlyVolumes: monthBuckets.map(m => m.volume),
-      growthMonths, declineMonths, drivers, blockers,
+    const avgPerMonth = Math.round(filtered.length / 3 * 10) / 10;
+
+    const sortedDates = Array.from(new Set(filtered.map(w => w.date))).sort();
+    let maxGap = 0;
+    for (let i = 1; i < sortedDates.length; i++) {
+      const gap = Math.round((new Date(sortedDates[i]).getTime() - new Date(sortedDates[i - 1]).getTime()) / 86400000);
+      if (gap > maxGap) maxGap = gap;
+    }
+
+    let avgSeriesWithoutRegress = 0;
+    if (filtered.length >= 2) {
+      const sorted = [...filtered].sort((a, b) => a.date.localeCompare(b.date));
+      let series = 1;
+      let seriesCount = 0;
+      let seriesSum = 0;
+      for (let i = 1; i < sorted.length; i++) {
+        const curVol = getWorkoutVolume(sorted[i]);
+        const prevVol = getWorkoutVolume(sorted[i - 1]);
+        if (prevVol > 0 && curVol < prevVol * 0.95) {
+          seriesCount++;
+          seriesSum += series;
+          series = 1;
+        } else {
+          series++;
+        }
+      }
+      seriesCount++;
+      seriesSum += series;
+      avgSeriesWithoutRegress = Math.round(seriesSum / seriesCount * 10) / 10;
+    }
+
+    const drivers: { name: string; delta: number }[] = [];
+    const exNames = new Map<string, string>();
+    exerciseHistory.forEach(h => exNames.set(h.key, h.name));
+
+    allKeys.forEach(k => {
+      const volM3 = m3w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+      const volM2 = m2w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+      const volM1 = m1w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+      if (volM3 > 0 && volM2 > volM3 * 1.05 && volM1 > volM2 * 1.05) {
+        const delta = Math.round(((volM1 - volM3) / volM3) * 100);
+        drivers.push({ name: exNames.get(k) || k, delta });
+      }
     });
+    drivers.sort((a, b) => b.delta - a.delta);
+
+    let noGrowthPct = 0;
+    const keysWithData = allKeys.filter(k => {
+      const volM2 = m2w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+      const volM1 = m1w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+      return volM2 > 0 || volM1 > 0;
+    });
+    if (keysWithData.length > 0) {
+      const noGrowth = keysWithData.filter(k => {
+        const volM2 = m2w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+        const volM1 = m1w.reduce((a, w) => a + getExerciseMetric(w, k).volume, 0);
+        if (volM2 === 0) return true;
+        const delta = ((volM1 - volM2) / volM2) * 100;
+        return delta >= -5 && delta <= 5;
+      });
+      noGrowthPct = Math.round((noGrowth.length / keysWithData.length) * 100);
+    }
+
+    const insights: string[] = [];
+    if (systemStatus === "works" && drivers.length > 0 && noisePct < 20) {
+      insights.push("Система даёт рост, тренировки стабильны");
+    } else if (systemStatus === "works" && noisePct >= 20) {
+      insights.push("Система даёт рост, но перегружена шумом упражнений");
+    } else if (systemStatus === "unstable" && maxGap >= 10) {
+      insights.push("Прогресс держится, но регулярность нестабильна — есть длинные паузы");
+    } else if (systemStatus === "unstable" && drivers.length <= 2 && drivers.length > 0) {
+      insights.push(`Рост есть за счёт ${drivers.length} упражнений, остальное стоит`);
+    } else if (systemStatus === "unstable") {
+      insights.push("Результаты нестабильны — нужна системность");
+    } else {
+      insights.push("Программа требует пересмотра");
+    }
+    if (noGrowthPct >= 50) {
+      insights.push(`${noGrowthPct}% упражнений без роста — нужна прогрессия`);
+    }
 
     return {
-      avgWorkoutsPerMonth, volChange, intChange,
-      growthMonths, declineMonths, hadDrop,
-      drivers, blockers, monthBuckets, monthLabels, insights,
+      systemStatus, systemLabel, trendDirection,
+      bucketVolumes: bucketVolumes.map(v => Math.round(v)), monthLabels,
+      avgPerMonth, maxGap, avgSeriesWithoutRegress,
+      drivers: drivers.slice(0, 3),
+      noGrowthPct, emptyPct, noisePct,
+      insights: insights.slice(0, 2),
     };
   }, [filtered, exerciseHistory, analyticsPeriod, todayISO]);
 
@@ -579,88 +678,166 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
           {/* ====== 3 MONTHS VIEW ====== */}
           {analyticsPeriod === "3months" && threeMonthAnalytics && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="3m-overview">
-                <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Общий тренд</h3>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="text-center space-y-1">
-                    <span className="text-2xl font-display font-bold text-white block">{threeMonthAnalytics.avgWorkoutsPerMonth}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Трен / мес</span>
-                  </div>
-                  <div className="text-center space-y-1">
+              {/* 1) System Status */}
+              <div className={clsx(
+                "rounded-2xl p-5 space-y-2",
+                threeMonthAnalytics.systemStatus === "works" ? "bg-primary/[0.06] border border-primary/20" :
+                threeMonthAnalytics.systemStatus === "unstable" ? "bg-yellow-500/[0.06] border border-yellow-500/20" :
+                "bg-red-500/[0.06] border border-red-500/20"
+              )} data-testid="3m-system-status">
+                <div className="flex items-center gap-3">
+                  {threeMonthAnalytics.systemStatus === "works" ? (
+                    <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center"><ShieldCheck className="w-5 h-5 text-primary" /></div>
+                  ) : threeMonthAnalytics.systemStatus === "unstable" ? (
+                    <div className="w-10 h-10 rounded-xl bg-yellow-500/15 flex items-center justify-center"><ShieldAlert className="w-5 h-5 text-yellow-400" /></div>
+                  ) : (
+                    <div className="w-10 h-10 rounded-xl bg-red-500/15 flex items-center justify-center"><ShieldX className="w-5 h-5 text-red-400" /></div>
+                  )}
+                  <div>
+                    <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Система тренировок</h3>
                     <span className={clsx("text-2xl font-display font-bold block",
-                      threeMonthAnalytics.volChange > 0 ? "text-primary" : threeMonthAnalytics.volChange < 0 ? "text-red-400" : "text-white"
+                      threeMonthAnalytics.systemStatus === "works" ? "text-primary" :
+                      threeMonthAnalytics.systemStatus === "unstable" ? "text-yellow-400" : "text-red-400"
                     )}>
-                      {threeMonthAnalytics.volChange > 0 ? "+" : ""}{threeMonthAnalytics.volChange}%
+                      {threeMonthAnalytics.systemStatus === "works" ? "Работает" :
+                       threeMonthAnalytics.systemStatus === "unstable" ? "Нестабильно" : "Разваливается"}
                     </span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Объём</span>
-                  </div>
-                  <div className="text-center space-y-1">
-                    <span className={clsx("text-2xl font-display font-bold block",
-                      threeMonthAnalytics.intChange > 0 ? "text-primary" : threeMonthAnalytics.intChange < 0 ? "text-red-400" : "text-white"
-                    )}>
-                      {threeMonthAnalytics.intChange > 0 ? "+" : ""}{threeMonthAnalytics.intChange}%
-                    </span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Интенс.</span>
                   </div>
                 </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">{threeMonthAnalytics.systemLabel}</p>
               </div>
 
+              {/* 2) Trend Chart - 3 points */}
+              {(() => {
+                const vols = threeMonthAnalytics.bucketVolumes;
+                const labels = threeMonthAnalytics.monthLabels;
+                const maxV = Math.max(...vols, 1);
+                const W = 300;
+                const H = 100;
+                const padX = 40;
+                const padY = 16;
+                const chartW = W - padX * 2;
+                const chartH = H - padY * 2;
+                const pts = vols.map((v, i) => ({
+                  x: padX + (i / 2) * chartW,
+                  y: padY + chartH - (v / maxV) * chartH,
+                  v,
+                }));
+                const pathD = `M ${pts[0].x} ${pts[0].y} C ${pts[0].x + chartW * 0.2} ${pts[0].y}, ${pts[1].x - chartW * 0.2} ${pts[1].y}, ${pts[1].x} ${pts[1].y} C ${pts[1].x + chartW * 0.2} ${pts[1].y}, ${pts[2].x - chartW * 0.2} ${pts[2].y}, ${pts[2].x} ${pts[2].y}`;
+                const areaD = `${pathD} L ${pts[2].x} ${padY + chartH} L ${pts[0].x} ${padY + chartH} Z`;
+                const gradId = "trend3m";
+                const lineColor = threeMonthAnalytics.trendDirection === "up" ? "hsl(158,64%,52%)" : threeMonthAnalytics.trendDirection === "down" ? "hsl(0,72%,60%)" : "hsl(45,93%,60%)";
+
+                return (
+                  <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2" data-testid="3m-trend-chart">
+                    <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд за 3 месяца</h3>
+                    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }}>
+                      <defs>
+                        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={lineColor} stopOpacity="0.25" />
+                          <stop offset="100%" stopColor={lineColor} stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d={areaD} fill={`url(#${gradId})`} />
+                      <path d={pathD} fill="none" stroke={lineColor} strokeWidth="2.5" strokeLinecap="round" />
+                      {pts.map((p, i) => (
+                        <g key={i}>
+                          <circle cx={p.x} cy={p.y} r={i === 2 ? 5 : 3.5} fill={lineColor} stroke="rgba(0,0,0,0.4)" strokeWidth="1.5" />
+                          <text x={p.x} y={p.y - 10} textAnchor="middle" fill="white" fontSize="10" fontWeight="bold" fontFamily="sans-serif">
+                            {p.v >= 1000 ? `${(p.v / 1000).toFixed(1)}т` : p.v}
+                          </text>
+                          <text x={p.x} y={padY + chartH + 13} textAnchor="middle" fill="rgba(255,255,255,0.4)" fontSize="8" fontWeight="bold" fontFamily="sans-serif">
+                            {labels[i]}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                    <div className="text-center">
+                      <span className={clsx("text-xs font-bold",
+                        threeMonthAnalytics.trendDirection === "up" ? "text-primary" :
+                        threeMonthAnalytics.trendDirection === "down" ? "text-red-400" : "text-yellow-400"
+                      )}>
+                        {threeMonthAnalytics.trendDirection === "up" ? "↗ рост" :
+                         threeMonthAnalytics.trendDirection === "down" ? "↘ спад" : "→ плато"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 3) Stability */}
               <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="3m-stability">
                 <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Стабильность</h3>
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-primary/10 border border-primary/20 p-3 text-center space-y-1">
-                    <span className="text-xl font-display font-bold text-primary block">{threeMonthAnalytics.growthMonths}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Рост</span>
-                  </div>
-                  <div className="rounded-xl bg-red-500/10 border border-red-500/20 p-3 text-center space-y-1">
-                    <span className="text-xl font-display font-bold text-red-400 block">{threeMonthAnalytics.declineMonths}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Спад</span>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block">{threeMonthAnalytics.avgPerMonth}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Трен / мес</span>
                   </div>
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
-                    <span className="text-xl font-display font-bold text-white block">{threeMonthAnalytics.hadDrop ? "Да" : "Нет"}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Провал</span>
+                    <span className={clsx("text-2xl font-display font-bold block", threeMonthAnalytics.maxGap >= 10 ? "text-red-400" : "text-white")}>
+                      {threeMonthAnalytics.maxGap}
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Макс перерыв дн</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block">{threeMonthAnalytics.avgSeriesWithoutRegress}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Серия без спада</span>
                   </div>
                 </div>
               </div>
 
-              <BarChartBlock
-                data={threeMonthAnalytics.monthLabels.map((label, i) => ({
-                  label,
-                  value: threeMonthAnalytics.monthBuckets[i].volume,
-                }))}
-                title="Объём по месяцам"
-                testId="3m-volume-chart"
-              />
-
-              {(threeMonthAnalytics.drivers.length > 0 || threeMonthAnalytics.blockers.length > 0) && (
-                <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="3m-drivers">
-                  <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Упражнения-драйверы</h3>
-                  {threeMonthAnalytics.drivers.length > 0 && (
-                    <div className="space-y-1.5">
-                      <span className="text-[9px] text-primary uppercase tracking-widest font-bold">Рост 2+ месяцев</span>
-                      {threeMonthAnalytics.drivers.map(d => (
-                        <div key={d} className="flex items-center gap-2 py-1">
-                          <ArrowUpRight className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span className="text-xs text-white">{d}</span>
-                        </div>
-                      ))}
+              {/* 4) Drivers */}
+              {threeMonthAnalytics.drivers.length > 0 && (
+                <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 space-y-3" data-testid="3m-drivers">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
+                      <TrendingUp className="w-3.5 h-3.5 text-primary" />
                     </div>
-                  )}
-                  {threeMonthAnalytics.blockers.length > 0 && (
-                    <div className="space-y-1.5 pt-2 border-t border-white/5">
-                      <span className="text-[9px] text-red-400 uppercase tracking-widest font-bold">Тормозят прогресс</span>
-                      {threeMonthAnalytics.blockers.map(b => (
-                        <div key={b} className="flex items-center gap-2 py-1">
-                          <ArrowDownRight className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                          <span className="text-xs text-white">{b}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                    <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">Драйверы прогресса</h3>
+                  </div>
+                  <div className="space-y-2">
+                    {threeMonthAnalytics.drivers.map(d => (
+                      <div key={d.name} className="flex items-center justify-between py-1.5">
+                        <span className="text-sm text-white">{d.name}</span>
+                        <span className="text-sm font-bold text-primary">↑ +{d.delta}%</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <InsightCard insights={threeMonthAnalytics.insights} title="Вывод периода" />
+              {/* 5) Risks */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="3m-risks">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center">
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+                  </div>
+                  <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">Риски</h3>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", threeMonthAnalytics.noGrowthPct >= 50 ? "text-red-400" : "text-white")}>
+                      {threeMonthAnalytics.noGrowthPct}%
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Без роста</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", threeMonthAnalytics.emptyPct >= 25 ? "text-red-400" : "text-white")}>
+                      {threeMonthAnalytics.emptyPct}%
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Пустые трен.</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", threeMonthAnalytics.noisePct >= 35 ? "text-red-400" : "text-white")}>
+                      {threeMonthAnalytics.noisePct}%
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Шум упр.</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 6) Insight */}
+              <InsightCard insights={threeMonthAnalytics.insights} title="Вывод за 3 месяца" />
             </div>
           )}
 
