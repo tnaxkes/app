@@ -46,7 +46,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
   onClose: () => void;
 }) {
   const [selectedEx, setSelectedEx] = useState<string>("");
-  const [analyticsPeriod, setAnalyticsPeriod] = useState<"month" | "3months" | "all">("all");
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<"month" | "3months" | "all">("month");
   const todayISO = new Date().toISOString().split("T")[0];
 
   const filtered = useMemo(() => {
@@ -598,25 +598,25 @@ export default function Sport() {
 
   return (
     <Layout title="Спорт">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-display font-bold">Тренировки</h1>
+      <div className="mb-6">
+        <h1 className="text-3xl font-display font-bold mb-4">Тренировки</h1>
         {activeTab === "history" && (
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-3">
             <button
               onClick={() => setActiveTab("analytics")}
-              className="bg-primary/10 border border-primary/20 hover:bg-primary/20 px-3 py-2 rounded-xl text-xs font-bold text-primary transition-colors flex items-center gap-1.5"
+              className="w-full bg-primary/10 border border-primary/20 hover:bg-primary/20 px-5 py-4 rounded-2xl text-base font-bold text-primary transition-colors flex items-center justify-center gap-2"
               data-testid="button-sport-analytics"
             >
-              <BarChart3 className="w-3.5 h-3.5" />
+              <BarChart3 className="w-5 h-5" />
               Аналитика
             </button>
             <button
               onClick={() => { resetAddingState(); setActiveTab("adding"); }}
-              className="btn-primary px-4 py-2 text-sm flex items-center gap-2"
+              className="w-full btn-primary px-5 py-4 text-base flex items-center justify-center gap-2"
               data-testid="button-add-workout"
             >
-              <Plus className="w-4 h-4" />
-              Добавить
+              <Plus className="w-5 h-5" />
+              Добавить тренировку
             </button>
           </div>
         )}
