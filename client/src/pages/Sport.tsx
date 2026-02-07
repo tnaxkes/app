@@ -1,7 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useWorkouts } from "@/hooks/use-workouts";
 import { Layout } from "@/components/Layout";
-import { Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp, ClipboardList, Save, Maximize2, Minimize2 } from "lucide-react";
+import {
+  Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp,
+  ClipboardList, Save, Trophy, TrendingUp, ArrowUpRight, ArrowDownRight,
+  Calendar, BarChart3, Flame, Target, Weight, Zap,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 
@@ -15,11 +19,483 @@ interface Exercise {
   sets: ExerciseSet[];
 }
 
+function parseSets(details: string): { reps: number; weight: number }[] {
+  return details.split(", ").map((s: string) => {
+    const sep = s.includes("@") ? "@" : "x";
+    const [reps, rest] = s.split(sep);
+    const weight = parseFloat(rest?.replace("кг", "") || "0");
+    return { reps: parseInt(reps) || 0, weight: weight || 0 };
+  });
+}
+
+function formatDateShort(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+}
+
+function isoShift(iso: string, days: number) {
+  const d = new Date(iso);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split("T")[0];
+}
+
+function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, onClose }: {
+  workouts: any[];
+  exerciseHistory: { name: string; key: string }[];
+  getExerciseProgressByKey: (key: string) => any[];
+  onClose: () => void;
+}) {
+  const [selectedEx, setSelectedEx] = useState<string>("");
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<"month" | "3months" | "all">("all");
+  const todayISO = new Date().toISOString().split("T")[0];
+
+  const filtered = useMemo(() => {
+    if (analyticsPeriod === "all") return workouts;
+    const days = analyticsPeriod === "month" ? 30 : 90;
+    const from = isoShift(todayISO, -days);
+    return workouts.filter(w => w.date >= from);
+  }, [workouts, analyticsPeriod, todayISO]);
+
+  const stats = useMemo(() => {
+    let totalExercises = 0;
+    let totalSets = 0;
+    let totalVolume = 0;
+    let totalReps = 0;
+
+    filtered.forEach(w => {
+      try {
+        const exList = JSON.parse(w.exercises);
+        totalExercises += exList.length;
+        exList.forEach((ex: any) => {
+          const sets = parseSets(ex.details);
+          totalSets += sets.length;
+          sets.forEach(s => {
+            totalVolume += s.reps * s.weight;
+            totalReps += s.reps;
+          });
+        });
+      } catch {}
+    });
+
+    return {
+      workoutCount: filtered.length,
+      totalExercises,
+      totalSets,
+      totalVolume: Math.round(totalVolume),
+      totalReps,
+      avgExPerWorkout: filtered.length > 0 ? Math.round(totalExercises / filtered.length * 10) / 10 : 0,
+    };
+  }, [filtered]);
+
+  const frequencyData = useMemo(() => {
+    const weeks: { label: string; count: number }[] = [];
+    const numWeeks = analyticsPeriod === "month" ? 4 : analyticsPeriod === "3months" ? 12 : Math.min(12, Math.ceil((filtered.length || 1)));
+
+    const actualWeeks = Math.min(numWeeks, 12);
+    for (let i = actualWeeks - 1; i >= 0; i--) {
+      const weekEnd = isoShift(todayISO, -i * 7);
+      const weekStart = isoShift(weekEnd, -6);
+      const count = filtered.filter(w => w.date >= weekStart && w.date <= weekEnd).length;
+      const label = formatDateShort(weekStart).split(" ")[0];
+      weeks.push({ label, count });
+    }
+    return weeks;
+  }, [filtered, analyticsPeriod, todayISO]);
+
+  const personalRecords = useMemo(() => {
+    const records: { name: string; key: string; maxWeight: number; maxVolume: number; date: string }[] = [];
+    exerciseHistory.forEach(h => {
+      const progress = getExerciseProgressByKey(h.key);
+      if (progress.length === 0) return;
+      let maxW = 0;
+      let maxV = 0;
+      let bestDate = "";
+      progress.forEach(entry => {
+        entry.sets.forEach((s: any) => {
+          const w = parseFloat(s.weight) || 0;
+          if (w > maxW) { maxW = w; bestDate = entry.date; }
+          const v = (parseInt(s.reps) || 0) * w;
+          if (v > maxV) maxV = v;
+        });
+      });
+      if (maxW > 0) records.push({ name: h.name, key: h.key, maxWeight: maxW, maxVolume: Math.round(maxV), date: bestDate });
+    });
+    return records.sort((a, b) => b.maxWeight - a.maxWeight);
+  }, [exerciseHistory, getExerciseProgressByKey]);
+
+  const selectedProgress = useMemo(() => {
+    if (!selectedEx) return [];
+    return getExerciseProgressByKey(selectedEx);
+  }, [selectedEx, getExerciseProgressByKey]);
+
+  const progressChartData = useMemo(() => {
+    return selectedProgress.map(entry => {
+      const maxW = Math.max(...entry.sets.map((s: any) => parseFloat(s.weight) || 0));
+      const vol = entry.sets.reduce((a: number, s: any) => a + (parseInt(s.reps) || 0) * (parseFloat(s.weight) || 0), 0);
+      return { date: entry.date, maxWeight: maxW, volume: Math.round(vol) };
+    });
+  }, [selectedProgress]);
+
+  const lastVsPrev = useMemo(() => {
+    if (selectedProgress.length < 2) return null;
+    const last = selectedProgress[selectedProgress.length - 1];
+    const prev = selectedProgress[selectedProgress.length - 2];
+    const lastMax = Math.max(...last.sets.map((s: any) => parseFloat(s.weight) || 0));
+    const prevMax = Math.max(...prev.sets.map((s: any) => parseFloat(s.weight) || 0));
+    const lastVol = last.sets.reduce((a: number, s: any) => a + (parseInt(s.reps) || 0) * (parseFloat(s.weight) || 0), 0);
+    const prevVol = prev.sets.reduce((a: number, s: any) => a + (parseInt(s.reps) || 0) * (parseFloat(s.weight) || 0), 0);
+    const lastTotalReps = last.sets.reduce((a: number, s: any) => a + (parseInt(s.reps) || 0), 0);
+    const prevTotalReps = prev.sets.reduce((a: number, s: any) => a + (parseInt(s.reps) || 0), 0);
+
+    return {
+      lastDate: last.date,
+      prevDate: prev.date,
+      weightDelta: Math.round((lastMax - prevMax) * 10) / 10,
+      volDelta: Math.round(lastVol - prevVol),
+      repsDelta: lastTotalReps - prevTotalReps,
+      lastMax, prevMax,
+      lastVol: Math.round(lastVol), prevVol: Math.round(prevVol),
+      lastReps: lastTotalReps, prevReps: prevTotalReps,
+      lastSets: last.sets.length, prevSets: prev.sets.length,
+    };
+  }, [selectedProgress]);
+
+  const formatVolume = (v: number) => {
+    if (v >= 1000) return `${(v / 1000).toFixed(1)}т`;
+    return `${v}`;
+  };
+
+  const maxFreq = Math.max(...frequencyData.map(d => d.count), 1);
+
+  return (
+    <motion.div
+      key="analytics"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -10 }}
+      className="space-y-4 pb-8"
+    >
+      <div className="flex justify-between items-center">
+        <h2 className="text-xl font-display font-bold text-white" data-testid="text-sport-analytics-title">
+          Аналитика тренировок
+        </h2>
+        <button onClick={onClose} className="text-muted-foreground hover:text-foreground" data-testid="button-close-sport-analytics">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Period Selector */}
+      <div className="flex bg-white/[0.03] p-1 rounded-xl border border-white/5" data-testid="sport-analytics-period">
+        {([
+          { id: "month" as const, label: "Месяц" },
+          { id: "3months" as const, label: "3 мес" },
+          { id: "all" as const, label: "Всё время" },
+        ]).map(p => (
+          <button
+            key={p.id}
+            onClick={() => setAnalyticsPeriod(p.id)}
+            className={clsx(
+              "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all",
+              analyticsPeriod === p.id ? "bg-primary/15 text-primary" : "text-muted-foreground"
+            )}
+            data-testid={`button-sport-period-${p.id}`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="text-center py-16 space-y-2">
+          <Dumbbell className="w-10 h-10 text-muted-foreground/20 mx-auto" />
+          <p className="text-muted-foreground text-sm">Нет тренировок за период</p>
+        </div>
+      ) : (
+        <>
+          {/* Summary Cards */}
+          <div className="grid grid-cols-2 gap-2.5" data-testid="sport-summary-cards">
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-1.5">
+              <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center">
+                <Dumbbell className="w-4 h-4 text-primary" />
+              </div>
+              <span className="text-2xl font-display font-bold text-white block" data-testid="text-workout-count">{stats.workoutCount}</span>
+              <span className="text-[9px] text-muted-foreground uppercase tracking-widest block">Тренировок</span>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-1.5">
+              <div className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center">
+                <Target className="w-4 h-4 text-blue-400" />
+              </div>
+              <span className="text-2xl font-display font-bold text-white block" data-testid="text-exercise-count">{stats.totalExercises}</span>
+              <span className="text-[9px] text-muted-foreground uppercase tracking-widest block">Упражнений</span>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-1.5">
+              <div className="w-8 h-8 rounded-xl bg-orange-500/10 flex items-center justify-center">
+                <Flame className="w-4 h-4 text-orange-400" />
+              </div>
+              <span className="text-2xl font-display font-bold text-white block" data-testid="text-total-sets">{stats.totalSets}</span>
+              <span className="text-[9px] text-muted-foreground uppercase tracking-widest block">Подходов</span>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-1.5">
+              <div className="w-8 h-8 rounded-xl bg-purple-500/10 flex items-center justify-center">
+                <TrendingUp className="w-4 h-4 text-purple-400" />
+              </div>
+              <span className="text-2xl font-display font-bold text-white block" data-testid="text-total-volume">{formatVolume(stats.totalVolume)}</span>
+              <span className="text-[9px] text-muted-foreground uppercase tracking-widest block">Общий объём кг</span>
+            </div>
+          </div>
+
+          {/* Workout Frequency Chart */}
+          {frequencyData.length > 0 && (
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="card-frequency">
+              <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Частота тренировок
+              </h3>
+              <div className="flex items-end justify-between gap-1 px-1" style={{ height: "100px" }}>
+                {frequencyData.map((d, i) => {
+                  const h = Math.max(4, (d.count / maxFreq) * 72);
+                  return (
+                    <div key={i} className="flex flex-col items-center gap-1 flex-1">
+                      {d.count > 0 && (
+                        <span className="text-[8px] font-bold text-primary">{d.count}</span>
+                      )}
+                      <div
+                        className={clsx(
+                          "w-full rounded-md transition-all",
+                          d.count > 0 ? "bg-primary" : "bg-white/[0.03]"
+                        )}
+                        style={{ height: `${d.count > 0 ? h : 4}px`, maxWidth: "24px", margin: "0 auto" }}
+                      />
+                      <span className="text-[7px] font-bold text-muted-foreground">{d.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Personal Records */}
+          {personalRecords.length > 0 && (
+            <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 space-y-3" data-testid="card-records">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
+                  <Trophy className="w-3.5 h-3.5 text-primary" />
+                </div>
+                <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">
+                  Личные рекорды
+                </h3>
+              </div>
+              <div className="space-y-2">
+                {personalRecords.slice(0, 5).map((r, i) => (
+                  <div key={r.key} className="flex items-center justify-between gap-2 py-1.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="text-xs font-bold text-primary/60 w-5 shrink-0">#{i + 1}</span>
+                      <span className="text-xs text-white truncate">{r.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-display font-bold text-primary">{r.maxWeight} кг</span>
+                      <span className="text-[9px] text-muted-foreground">{formatDateShort(r.date)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Exercise Progression */}
+          <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="card-exercise-progress">
+            <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Прогресс по упражнениям
+            </h3>
+
+            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide" data-testid="exercise-selector">
+              {exerciseHistory.map(h => (
+                <button
+                  key={h.key}
+                  onClick={() => setSelectedEx(selectedEx === h.key ? "" : h.key)}
+                  className={clsx(
+                    "px-2.5 py-1.5 rounded-lg text-[9px] font-bold uppercase tracking-widest whitespace-nowrap transition-all shrink-0",
+                    selectedEx === h.key
+                      ? "bg-primary/15 text-primary border border-primary/30"
+                      : "text-muted-foreground bg-white/[0.05] border border-white/5"
+                  )}
+                  data-testid={`button-ex-${h.key}`}
+                >
+                  {h.name}
+                </button>
+              ))}
+            </div>
+
+            {selectedEx && progressChartData.length > 0 && (
+              <div className="space-y-4">
+                {/* Weight Progression Line Chart */}
+                {progressChartData.length >= 2 && (
+                  <div className="space-y-2">
+                    <span className="text-[9px] text-muted-foreground uppercase tracking-widest">Макс. вес</span>
+                    <ProgressLineChart data={progressChartData.map(d => ({ date: d.date, value: d.maxWeight }))} unit="кг" color="hsl(158, 64%, 52%)" />
+                  </div>
+                )}
+
+                {/* Volume Progression */}
+                {progressChartData.length >= 2 && (
+                  <div className="space-y-2">
+                    <span className="text-[9px] text-muted-foreground uppercase tracking-widest">Объём за тренировку</span>
+                    <ProgressLineChart data={progressChartData.map(d => ({ date: d.date, value: d.volume }))} unit="кг" color="hsl(217, 91%, 60%)" />
+                  </div>
+                )}
+
+                {/* Last vs Previous Comparison */}
+                {lastVsPrev && (
+                  <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-3" data-testid="card-comparison">
+                    <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                      Сравнение с прошлой
+                    </h4>
+                    <div className="grid grid-cols-3 gap-3">
+                      <ComparisonMetric
+                        label="Вес"
+                        current={`${lastVsPrev.lastMax}`}
+                        delta={lastVsPrev.weightDelta}
+                        unit="кг"
+                      />
+                      <ComparisonMetric
+                        label="Объём"
+                        current={formatVolume(lastVsPrev.lastVol)}
+                        delta={lastVsPrev.volDelta}
+                        unit="кг"
+                      />
+                      <ComparisonMetric
+                        label="Повторы"
+                        current={`${lastVsPrev.lastReps}`}
+                        delta={lastVsPrev.repsDelta}
+                        unit=""
+                      />
+                    </div>
+                    <div className="flex justify-between text-[9px] text-muted-foreground pt-1 border-t border-white/5">
+                      <span>{formatDateShort(lastVsPrev.prevDate)}</span>
+                      <span className="text-primary font-bold">{formatDateShort(lastVsPrev.lastDate)}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* All Entries */}
+                <div className="space-y-1.5">
+                  <span className="text-[9px] text-muted-foreground uppercase tracking-widest">История</span>
+                  {[...progressChartData].reverse().map((entry, i) => {
+                    const prevEntry = progressChartData[progressChartData.length - 2 - i];
+                    const wDelta = prevEntry ? entry.maxWeight - prevEntry.maxWeight : null;
+                    return (
+                      <div key={`${entry.date}-${i}`} className="flex items-center justify-between py-2 border-b border-white/5 last:border-0">
+                        <span className="text-[10px] text-muted-foreground font-mono w-16">{formatDateShort(entry.date)}</span>
+                        <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden mx-3">
+                          <div
+                            className="h-full rounded-full bg-primary transition-all"
+                            style={{ width: `${Math.min(100, (entry.maxWeight / Math.max(...progressChartData.map(d => d.maxWeight))) * 100)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-xs font-bold text-white">{entry.maxWeight}кг</span>
+                          {wDelta !== null && wDelta !== 0 && (
+                            <span className={clsx("text-[9px] font-bold", wDelta > 0 ? "text-primary" : "text-red-400")}>
+                              {wDelta > 0 ? "+" : ""}{wDelta}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {selectedEx && progressChartData.length === 0 && (
+              <div className="text-center py-6 text-muted-foreground text-sm">Нет данных</div>
+            )}
+
+            {!selectedEx && exerciseHistory.length > 0 && (
+              <div className="text-center py-6 text-muted-foreground text-xs">
+                Выберите упражнение для просмотра прогресса
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+function ProgressLineChart({ data, unit, color }: { data: { date: string; value: number }[]; unit: string; color: string }) {
+  if (data.length < 2) return null;
+  const W = 340;
+  const H = 80;
+  const pad = 8;
+  const chartW = W - pad * 2;
+  const chartH = H - pad * 2;
+  const maxV = Math.max(...data.map(d => d.value));
+  const minV = Math.min(...data.map(d => d.value));
+  const range = maxV - minV || 1;
+
+  const points = data.map((d, i) => ({
+    x: pad + (i / (data.length - 1)) * chartW,
+    y: pad + chartH - ((d.value - minV) / range) * chartH,
+    value: d.value,
+  }));
+
+  const pathD = points.map((p, i) => {
+    if (i === 0) return `M ${p.x} ${p.y}`;
+    const prev = points[i - 1];
+    const cpx1 = prev.x + (p.x - prev.x) * 0.4;
+    const cpx2 = prev.x + (p.x - prev.x) * 0.6;
+    return `C ${cpx1} ${prev.y}, ${cpx2} ${p.y}, ${p.x} ${p.y}`;
+  }).join(" ");
+
+  const gradId = `pg-${Math.random().toString(36).slice(2, 8)}`;
+  const last = points[points.length - 1];
+  const first = points[0];
+  const areaD = `${pathD} L ${last.x} ${pad + chartH} L ${first.x} ${pad + chartH} Z`;
+
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }}>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.3" />
+            <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d={areaD} fill={`url(#${gradId})`} />
+        <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        {points.map((p, i) => (
+          <circle key={i} cx={p.x} cy={p.y} r={i === points.length - 1 ? 4 : 2.5} fill={color} stroke="rgba(0,0,0,0.3)" strokeWidth="1" />
+        ))}
+      </svg>
+      <div className="flex justify-between text-[8px] text-muted-foreground font-mono px-1 mt-0.5">
+        <span>{first.value}{unit}</span>
+        <span className="text-primary font-bold">{last.value}{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function ComparisonMetric({ label, current, delta, unit }: { label: string; current: string; delta: number; unit: string }) {
+  return (
+    <div className="text-center space-y-1">
+      <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">{label}</span>
+      <span className="text-sm font-display font-bold text-white block">{current}</span>
+      {delta !== 0 && (
+        <div className="flex items-center justify-center gap-0.5">
+          {delta > 0 ? <ArrowUpRight className="w-3 h-3 text-primary" /> : <ArrowDownRight className="w-3 h-3 text-red-400" />}
+          <span className={clsx("text-[10px] font-bold", delta > 0 ? "text-primary" : "text-red-400")}>
+            {delta > 0 ? "+" : ""}{delta}{unit}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Sport() {
   const { workouts, createWorkout, deleteWorkout, updateWorkout, getExerciseHistory, getExerciseProgressByKey } = useWorkouts();
-  const [activeTab, setActiveTab] = useState<"history" | "adding" | "progress">("history");
+  const [activeTab, setActiveTab] = useState<"history" | "adding" | "analytics">("history");
   
-  // Plan state
   const [plan, setPlan] = useState("");
   const [isEditingPlan, setIsEditingPlan] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(true);
@@ -34,26 +510,22 @@ export default function Sport() {
     setIsEditingPlan(false);
   };
   
-  // Workout creation/editing state
   const [editingWorkoutId, setEditingWorkoutId] = useState<number | null>(null);
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   
-  // Current exercise being added
   const [currentExName, setCurrentExName] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [currentSets, setCurrentSets] = useState<ExerciseSet[]>([]);
   const [newReps, setNewReps] = useState("");
   const [newWeight, setNewWeight] = useState("");
 
-  const [selectedExProgressKey, setSelectedExProgressKey] = useState<string>("");
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<number | null>(null);
 
   const handleAddSet = () => {
     if (newReps && newWeight) {
       setCurrentSets([...currentSets, { reps: newReps, weight: newWeight }]);
       setNewReps("");
-      // Keep weight for convenience
     }
   };
 
@@ -102,7 +574,6 @@ export default function Sport() {
     
     const parsedExs = JSON.parse(workout.exercises).map((ex: any) => {
       const sets = ex.details.split(", ").map((s: string) => {
-        // Handle both "@" and "x" as separators
         const separator = s.includes("@") ? "@" : "x";
         const [reps, rest] = s.split(separator);
         const weight = rest.replace("кг", "");
@@ -132,14 +603,17 @@ export default function Sport() {
         {activeTab === "history" && (
           <div className="flex gap-2">
             <button
-              onClick={() => setActiveTab("progress")}
-              className="bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl text-sm font-medium transition-colors"
+              onClick={() => setActiveTab("analytics")}
+              className="bg-primary/10 border border-primary/20 hover:bg-primary/20 px-3 py-2 rounded-xl text-xs font-bold text-primary transition-colors flex items-center gap-1.5"
+              data-testid="button-sport-analytics"
             >
-              Прогресс
+              <BarChart3 className="w-3.5 h-3.5" />
+              Аналитика
             </button>
             <button
               onClick={() => { resetAddingState(); setActiveTab("adding"); }}
               className="btn-primary px-4 py-2 text-sm flex items-center gap-2"
+              data-testid="button-add-workout"
             >
               <Plus className="w-4 h-4" />
               Добавить
@@ -149,6 +623,7 @@ export default function Sport() {
       </div>
 
       {/* Workout Plan Panel */}
+      {activeTab === "history" && (
       <div className="mb-8">
         <motion.div 
           layout
@@ -159,7 +634,6 @@ export default function Sport() {
               : "bg-gradient-to-br from-white/5 to-transparent border border-white/5 hover:border-primary/20 hover:bg-white/10"
           )}
         >
-          {/* Decorative background glow */}
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-primary/10 blur-[60px] rounded-full pointer-events-none" />
           
           <div 
@@ -248,9 +722,17 @@ export default function Sport() {
           </div>
         </motion.div>
       </div>
+      )}
 
       <AnimatePresence mode="wait">
-        {activeTab === "adding" ? (
+        {activeTab === "analytics" ? (
+          <SportAnalytics
+            workouts={workouts}
+            exerciseHistory={exerciseHistory}
+            getExerciseProgressByKey={getExerciseProgressByKey}
+            onClose={() => setActiveTab("history")}
+          />
+        ) : activeTab === "adding" ? (
           <motion.div
             key="adding"
             initial={{ opacity: 0, y: 10 }}
@@ -403,95 +885,6 @@ export default function Sport() {
                   {editingWorkoutId ? "Обновить тренировку" : "Сохранить тренировку"}
                 </button>
               </div>
-            )}
-          </motion.div>
-        ) : activeTab === "progress" ? (
-          <motion.div
-            key="progress"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="space-y-6"
-          >
-            <div className="flex justify-between items-center">
-              <h2 className="text-xl font-display font-bold">Прогресс</h2>
-              <button onClick={() => setActiveTab("history")} className="text-muted-foreground hover:text-foreground" data-testid="button-close-progress">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {exerciseHistory.length === 0 ? (
-              <div className="text-center py-20 text-muted-foreground">
-                <Dumbbell className="w-12 h-12 mx-auto mb-4 opacity-10" />
-                <p>Добавьте тренировки, чтобы видеть прогресс</p>
-              </div>
-            ) : (
-              <>
-                <div className="flex gap-2 flex-wrap" data-testid="progress-exercise-list">
-                  {exerciseHistory.map(h => (
-                    <button
-                      key={h.key}
-                      onClick={() => setSelectedExProgressKey(h.key === selectedExProgressKey ? "" : h.key)}
-                      className={clsx(
-                        "px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all",
-                        selectedExProgressKey === h.key
-                          ? "bg-primary/15 text-primary border border-primary/30"
-                          : "bg-white/5 text-muted-foreground border border-white/5"
-                      )}
-                      data-testid={`button-progress-${h.key}`}
-                    >
-                      {h.name}
-                    </button>
-                  ))}
-                </div>
-
-                {selectedExProgressKey && (() => {
-                  const progressData = getExerciseProgressByKey(selectedExProgressKey);
-                  if (progressData.length === 0) return (
-                    <div className="text-center py-10 text-muted-foreground text-sm">Нет данных</div>
-                  );
-
-                  return (
-                    <div className="space-y-3" data-testid="progress-details">
-                      {progressData.map((entry, i) => {
-                        const maxWeight = Math.max(...entry.sets.map(s => parseFloat(s.weight) || 0));
-                        const totalVolume = entry.sets.reduce((acc, s) => acc + (parseFloat(s.reps) || 0) * (parseFloat(s.weight) || 0), 0);
-                        const prevEntry = progressData[i - 1];
-                        const prevMax = prevEntry ? Math.max(...prevEntry.sets.map(s => parseFloat(s.weight) || 0)) : null;
-                        const weightDelta = prevMax !== null ? maxWeight - prevMax : null;
-
-                        return (
-                          <div key={`${entry.date}-${i}`} className="p-4 bg-white/[0.03] rounded-2xl border border-white/5 space-y-2">
-                            <div className="flex justify-between items-center">
-                              <span className="text-xs text-muted-foreground font-mono">
-                                {new Date(entry.date).toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" })}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-bold text-white">{maxWeight} кг</span>
-                                {weightDelta !== null && weightDelta !== 0 && (
-                                  <span className={clsx("text-[10px] font-bold", weightDelta > 0 ? "text-primary" : "text-red-400")}>
-                                    {weightDelta > 0 ? "+" : ""}{weightDelta}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex gap-1.5 flex-wrap">
-                              {entry.sets.map((s, si) => (
-                                <span key={si} className="text-[10px] bg-white/5 px-2 py-1 rounded-lg text-muted-foreground">
-                                  {s.reps}x{s.weight}кг
-                                </span>
-                              ))}
-                            </div>
-                            <div className="text-[10px] text-muted-foreground">
-                              Объём: {Math.round(totalVolume)} кг
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-              </>
             )}
           </motion.div>
         ) : (
