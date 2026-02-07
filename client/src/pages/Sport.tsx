@@ -318,9 +318,21 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
       weeklyVolumes, exerciseStatuses: statusCounts,
     });
 
+    let avgDaysBetween = 0;
+    if (filtered.length >= 2) {
+      const dates = Array.from(new Set(filtered.map(w => w.date))).sort();
+      if (dates.length >= 2) {
+        const totalGap = dates.reduce((acc, d, i) => {
+          if (i === 0) return 0;
+          return acc + Math.round((new Date(d).getTime() - new Date(dates[i - 1]).getTime()) / 86400000);
+        }, 0);
+        avgDaysBetween = Math.round(totalGap / (dates.length - 1) * 10) / 10;
+      }
+    }
+
     return {
       workoutCount, avgPerWeek, maxStreak, totalVolume: Math.round(totalVolume),
-      exerciseStatuses, statusCounts, weeklyChartData, insights,
+      exerciseStatuses, statusCounts, weeklyChartData, insights, avgDaysBetween,
     };
   }, [filtered, prevFiltered, exerciseHistory, analyticsPeriod, todayISO]);
 
@@ -523,9 +535,9 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-2.5" data-testid="month-summary">
                 <StatCard icon={Dumbbell} iconColor="text-primary" iconBg="bg-primary/10" value={monthAnalytics.workoutCount} label="Тренировок" testId="text-month-workouts" />
-                <StatCard icon={Calendar} iconColor="text-blue-400" iconBg="bg-blue-500/10" value={monthAnalytics.avgPerWeek} label="В среднем / нед" testId="text-month-avg" />
-                <StatCard icon={Flame} iconColor="text-orange-400" iconBg="bg-orange-500/10" value={monthAnalytics.maxStreak} label="Макс серия дней" testId="text-month-streak" />
-                <StatCard icon={Weight} iconColor="text-purple-400" iconBg="bg-purple-500/10" value={formatVolume(monthAnalytics.totalVolume)} label="Общий объём кг" testId="text-month-volume" />
+                <StatCard icon={TrendingUp} iconColor="text-primary" iconBg="bg-primary/10" value={monthAnalytics.statusCounts.progress} label="В прогрессе" testId="text-month-progress" />
+                <StatCard icon={ArrowDownRight} iconColor="text-red-400" iconBg="bg-red-500/10" value={monthAnalytics.statusCounts.stagnation + monthAnalytics.statusCounts.regress} label="Без роста / регресс" testId="text-month-no-growth" />
+                <StatCard icon={Calendar} iconColor="text-blue-400" iconBg="bg-blue-500/10" value={monthAnalytics.avgDaysBetween || "—"} label="Дней между трен." testId="text-month-stability" />
               </div>
 
               {(monthAnalytics.statusCounts.progress > 0 || monthAnalytics.statusCounts.stagnation > 0 || monthAnalytics.statusCounts.regress > 0) && (
