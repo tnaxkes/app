@@ -160,7 +160,7 @@ const formatDateLong = (iso) => {
   });
 };
 
-function MiniLineChart({ data, color = "var(--primary)", height = 120 }) {
+function MiniLineChart({ data, color = "hsl(158, 64%, 52%)", height = 120 }) {
   if (!data || data.length < 2) return null;
   const W = 320;
   const H = height;
@@ -200,14 +200,14 @@ function MiniLineChart({ data, color = "var(--primary)", height = 120 }) {
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.5" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.05" />
         </linearGradient>
       </defs>
       <path d={areaD} fill={`url(#${gradientId})`} />
-      <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+      <path d={pathD} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
       {points.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r="3" fill={color} opacity={i === points.length - 1 ? 1 : 0.4} />
+        <circle key={i} cx={p.x} cy={p.y} r="3.5" fill={color} opacity={i === points.length - 1 ? 1 : 0.6} />
       ))}
     </svg>
   );
