@@ -16,7 +16,7 @@ interface Exercise {
 }
 
 export default function Sport() {
-  const { workouts, createWorkout, deleteWorkout, updateWorkout } = useWorkouts();
+  const { workouts, createWorkout, deleteWorkout, updateWorkout, getExerciseHistory, getExerciseProgressByKey } = useWorkouts();
   const [activeTab, setActiveTab] = useState<"history" | "adding" | "progress">("history");
   
   // Plan state
@@ -46,7 +46,7 @@ export default function Sport() {
   const [newReps, setNewReps] = useState("");
   const [newWeight, setNewWeight] = useState("");
 
-  const [selectedExProgress, setSelectedExProgress] = useState<string>("");
+  const [selectedExProgressKey, setSelectedExProgressKey] = useState<string>("");
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<number | null>(null);
 
   const handleAddSet = () => {
@@ -123,14 +123,7 @@ export default function Sport() {
     }
   };
 
-  const allExerciseNames = Array.from(new Set(
-    workouts.flatMap(w => {
-      try {
-        const exList = JSON.parse(w.exercises) as any[];
-        return exList.map(e => e.name);
-      } catch { return []; }
-    })
-  )).sort();
+  const exerciseHistory = getExerciseHistory();
 
   return (
     <Layout title="Спорт">
@@ -297,36 +290,39 @@ export default function Sport() {
                     onFocus={() => setShowSuggestions(true)}
                     placeholder="Название упражнения"
                     className="input-minimal w-full"
+                    data-testid="input-exercise-name"
                   />
                   
                   <AnimatePresence>
-                    {showSuggestions && currentExName.trim() && allExerciseNames.filter(name => 
-                      name.toLowerCase().includes(currentExName.toLowerCase()) && 
-                      name.toLowerCase() !== currentExName.toLowerCase()
-                    ).length > 0 && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-50 left-0 right-0 mt-2 bg-black border border-white/10 rounded-xl shadow-2xl overflow-hidden divide-y divide-white/5"
-                      >
-                        {allExerciseNames
-                          .filter(name => name.toLowerCase().includes(currentExName.toLowerCase()) && name.toLowerCase() !== currentExName.toLowerCase())
-                          .slice(0, 5)
-                          .map((name) => (
+                    {showSuggestions && (() => {
+                      const q = currentExName.toLowerCase().replace(/ё/g, "е").trim();
+                      const filtered = exerciseHistory.filter(h =>
+                        (!q || h.name.toLowerCase().replace(/ё/g, "е").includes(q)) &&
+                        h.name.toLowerCase() !== currentExName.toLowerCase()
+                      );
+                      return filtered.length > 0 ? (
+                        <motion.div
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -10 }}
+                          className="absolute z-50 left-0 right-0 mt-2 bg-black border border-white/10 rounded-xl shadow-2xl overflow-hidden divide-y divide-white/5"
+                        >
+                          {filtered.slice(0, 5).map((h) => (
                             <button
-                              key={name}
+                              key={h.key}
                               onClick={() => {
-                                setCurrentExName(name);
+                                setCurrentExName(h.name);
                                 setShowSuggestions(false);
                               }}
                               className="w-full text-left px-4 py-3 text-sm hover:bg-primary/10 hover:text-primary transition-colors text-white/70"
+                              data-testid={`suggestion-${h.key}`}
                             >
-                              {name}
+                              {h.name}
                             </button>
                           ))}
-                      </motion.div>
-                    )}
+                        </motion.div>
+                      ) : null;
+                    })()}
                   </AnimatePresence>
                 </div>
                 
@@ -415,18 +411,88 @@ export default function Sport() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="space-y-8"
+            className="space-y-6"
           >
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-display font-bold">Прогресс</h2>
-              <button onClick={() => setActiveTab("history")} className="text-muted-foreground hover:text-foreground">
+              <button onClick={() => setActiveTab("history")} className="text-muted-foreground hover:text-foreground" data-testid="button-close-progress">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-6 text-center py-20 text-muted-foreground">
-              <p>Функция прогресса будет обновлена под новую структуру данных</p>
-            </div>
+            {exerciseHistory.length === 0 ? (
+              <div className="text-center py-20 text-muted-foreground">
+                <Dumbbell className="w-12 h-12 mx-auto mb-4 opacity-10" />
+                <p>Добавьте тренировки, чтобы видеть прогресс</p>
+              </div>
+            ) : (
+              <>
+                <div className="flex gap-2 flex-wrap" data-testid="progress-exercise-list">
+                  {exerciseHistory.map(h => (
+                    <button
+                      key={h.key}
+                      onClick={() => setSelectedExProgressKey(h.key === selectedExProgressKey ? "" : h.key)}
+                      className={clsx(
+                        "px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all",
+                        selectedExProgressKey === h.key
+                          ? "bg-primary/15 text-primary border border-primary/30"
+                          : "bg-white/5 text-muted-foreground border border-white/5"
+                      )}
+                      data-testid={`button-progress-${h.key}`}
+                    >
+                      {h.name}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedExProgressKey && (() => {
+                  const progressData = getExerciseProgressByKey(selectedExProgressKey);
+                  if (progressData.length === 0) return (
+                    <div className="text-center py-10 text-muted-foreground text-sm">Нет данных</div>
+                  );
+
+                  return (
+                    <div className="space-y-3" data-testid="progress-details">
+                      {progressData.map((entry, i) => {
+                        const maxWeight = Math.max(...entry.sets.map(s => parseFloat(s.weight) || 0));
+                        const totalVolume = entry.sets.reduce((acc, s) => acc + (parseFloat(s.reps) || 0) * (parseFloat(s.weight) || 0), 0);
+                        const prevEntry = progressData[i - 1];
+                        const prevMax = prevEntry ? Math.max(...prevEntry.sets.map(s => parseFloat(s.weight) || 0)) : null;
+                        const weightDelta = prevMax !== null ? maxWeight - prevMax : null;
+
+                        return (
+                          <div key={`${entry.date}-${i}`} className="p-4 bg-white/[0.03] rounded-2xl border border-white/5 space-y-2">
+                            <div className="flex justify-between items-center">
+                              <span className="text-xs text-muted-foreground font-mono">
+                                {new Date(entry.date).toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" })}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-bold text-white">{maxWeight} кг</span>
+                                {weightDelta !== null && weightDelta !== 0 && (
+                                  <span className={clsx("text-[10px] font-bold", weightDelta > 0 ? "text-primary" : "text-red-400")}>
+                                    {weightDelta > 0 ? "+" : ""}{weightDelta}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex gap-1.5 flex-wrap">
+                              {entry.sets.map((s, si) => (
+                                <span key={si} className="text-[10px] bg-white/5 px-2 py-1 rounded-lg text-muted-foreground">
+                                  {s.reps}x{s.weight}кг
+                                </span>
+                              ))}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              Объём: {Math.round(totalVolume)} кг
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </>
+            )}
           </motion.div>
         ) : (
           <motion.div
