@@ -37,7 +37,12 @@ const DEFAULT_DATA = {
   },
   physical: {
     bodyFeeling: 5,
-    mobility: 5
+    mobility: 5,
+    hadMovement: false,
+    activityType: "nothing",
+    activityMinutes: 0,
+    activityPlanning: "none",
+    skippedDueToBusy: false
   },
   mental: {
     mood: 5,
@@ -224,6 +229,29 @@ export default function CheckIn() {
     </div>
   );
 
+  const SelectInput = ({ value, onChange, label, options, testId }) => (
+    <div className="space-y-2">
+      <label className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</label>
+      <div className="flex flex-wrap gap-2">
+        {options.map(opt => (
+          <button
+            key={opt.value}
+            onClick={() => onChange(opt.value)}
+            className={clsx(
+              "px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all border",
+              value === opt.value
+                ? "bg-primary border-primary text-black"
+                : "bg-transparent border-white/10 text-muted-foreground"
+            )}
+            data-testid={`select-${testId}-${opt.value}`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   const TimeInput = ({ value, onChange, label, testId }) => (
     <div className="flex justify-between items-center py-1">
       <label className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</label>
@@ -364,6 +392,51 @@ export default function CheckIn() {
             value={data.physical.mobility} 
             onChange={(v) => updateSection("physical", "mobility", v)} 
             label="Подвижность" 
+          />
+          <Toggle 
+            value={data.physical.hadMovement} 
+            onChange={(v) => updateSection("physical", "hadMovement", v)} 
+            label="Было физическое движение" 
+            testId="had-movement"
+          />
+          <SelectInput
+            value={data.physical.activityType}
+            onChange={(v) => updateSection("physical", "activityType", v)}
+            label="Тип физической активности"
+            testId="activity-type"
+            options={[
+              { value: "walk", label: "Прогулка" },
+              { value: "workout", label: "Тренировка" },
+              { value: "stretch", label: "Растяжка" },
+              { value: "mixed", label: "Смешанная" },
+              { value: "nothing", label: "Ничего" },
+            ]}
+          />
+          <NumberInput 
+            value={data.physical.activityMinutes} 
+            onChange={(v) => updateSection("physical", "activityMinutes", v)} 
+            label="Минут активности" 
+            min={0} 
+            max={300} 
+            unit="мин"
+            testId="activity-minutes"
+          />
+          <SelectInput
+            value={data.physical.activityPlanning}
+            onChange={(v) => updateSection("physical", "activityPlanning", v)}
+            label="Активность была"
+            testId="activity-planning"
+            options={[
+              { value: "planned", label: "Запланированная" },
+              { value: "spontaneous", label: "Спонтанная" },
+              { value: "none", label: "Не было" },
+            ]}
+          />
+          <Toggle 
+            value={data.physical.skippedDueToBusy} 
+            onChange={(v) => updateSection("physical", "skippedDueToBusy", v)} 
+            label="Пропустил из-за занятости" 
+            testId="skipped-busy"
           />
         </div>
       )
