@@ -83,10 +83,6 @@ const sphereCalc = (checkins) => {
           gv(p, "mood", "mental.mood"),
           gv(p, "calm", "mental.calm"),
           (() => {
-            const a = gv(p, "anxiety", "mental.anxiety");
-            return a !== null ? 10 - a : null;
-          })(),
-          (() => {
             const s = gv(p, "stress", "mental.stress");
             return s !== null ? 10 - s : null;
           })(),
@@ -115,10 +111,6 @@ const sphereCalc = (checkins) => {
         return avg([
           gv(p, "bodyFeeling", "physical.bodyFeeling"),
           gv(p, "activity", "physical.mobility"),
-          (() => {
-            const t = gv(p, "bodyTension", "physical.tension");
-            return t !== null ? 10 - t : null;
-          })(),
         ]);
       })
     )

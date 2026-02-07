@@ -17,20 +17,6 @@ const EMOTIONS = [
   { id: "peace", label: "Покой" },
 ];
 
-const BODY_PARTS = [
-  { id: "head", label: "Голова" },
-  { id: "neck", label: "Шея" },
-  { id: "back", label: "Спина" },
-  { id: "legs", label: "Ноги" },
-  { id: "stomach", label: "Живот" },
-];
-
-const FATIGUE_TYPES = [
-  { id: "fatigue", label: "Усталость" },
-  { id: "sleepiness", label: "Сонливость" },
-  { id: "overstimulation", label: "Перевозбуждение" },
-];
-
 const DEFAULT_DATA = {
   sleep: {
     hours: 7,
@@ -47,22 +33,16 @@ const DEFAULT_DATA = {
     day: 5,
     evening: 5,
     drop: false,
-    spike: false,
-    fatigue: []
+    spike: false
   },
   physical: {
     bodyFeeling: 5,
-    tension: 5,
-    painLevel: 1,
-    mobility: 5,
-    issues: []
+    mobility: 5
   },
   mental: {
     mood: 5,
     stress: 5,
-    anxiety: 5,
     calm: 5,
-    clarity: 5,
     stability: 5,
     overload: false,
     control: false
@@ -94,8 +74,7 @@ const DEFAULT_DATA = {
     progress: 5,
     difficulty: 5,
     satisfaction: 5,
-    growth: false,
-    stuck: false
+    growth: false
   },
   social: {
     quality: 5,
@@ -115,11 +94,11 @@ const DEFAULT_DATA = {
     nutritionQuality: 5,
     selfCare: 5,
     water: 0,
-    steps: 0
+    steps: 0,
+    screenTime: 0
   },
   meaning: {
     satisfaction: 5,
-    sense: 5,
     ownership: 5,
     repeatDesire: 5
   },
@@ -183,18 +162,6 @@ export default function CheckIn() {
       emotions: prev.emotions.includes(id) 
         ? prev.emotions.filter(e => e !== id) 
         : [...prev.emotions, id]
-    }));
-  };
-
-  const toggleArrayItem = (section, key, id) => {
-    setData(prev => ({
-      ...prev,
-      [section]: {
-        ...prev[section],
-        [key]: prev[section][key].includes(id)
-          ? prev[section][key].filter(i => i !== id)
-          : [...prev[section][key], id]
-      }
     }));
   };
 
@@ -381,14 +348,6 @@ export default function CheckIn() {
             onChange={(v) => updateSection("energy", "spike", v)} 
             label="Скачок энергии" 
           />
-          <div className="pt-2">
-            <label className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">Тип усталости</label>
-            <MultiSelect 
-              items={FATIGUE_TYPES} 
-              selected={data.energy.fatigue} 
-              onToggle={(id) => toggleArrayItem("energy", "fatigue", id)} 
-            />
-          </div>
         </div>
       )
     },
@@ -402,28 +361,10 @@ export default function CheckIn() {
             label="Ощущение тела" 
           />
           <ScaleInput 
-            value={data.physical.tension} 
-            onChange={(v) => updateSection("physical", "tension", v)} 
-            label="Напряжение" 
-          />
-          <ScaleInput 
-            value={data.physical.painLevel} 
-            onChange={(v) => updateSection("physical", "painLevel", v)} 
-            label="Уровень боли" 
-          />
-          <ScaleInput 
             value={data.physical.mobility} 
             onChange={(v) => updateSection("physical", "mobility", v)} 
             label="Подвижность" 
           />
-          <div className="pt-2">
-            <label className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">Проблемные зоны</label>
-            <MultiSelect 
-              items={BODY_PARTS} 
-              selected={data.physical.issues} 
-              onToggle={(id) => toggleArrayItem("physical", "issues", id)} 
-            />
-          </div>
         </div>
       )
     },
@@ -442,19 +383,9 @@ export default function CheckIn() {
             label="Стресс" 
           />
           <ScaleInput 
-            value={data.mental.anxiety} 
-            onChange={(v) => updateSection("mental", "anxiety", v)} 
-            label="Тревога" 
-          />
-          <ScaleInput 
             value={data.mental.calm} 
             onChange={(v) => updateSection("mental", "calm", v)} 
             label="Спокойствие" 
-          />
-          <ScaleInput 
-            value={data.mental.clarity} 
-            onChange={(v) => updateSection("mental", "clarity", v)} 
-            label="Ясность ума" 
           />
           <ScaleInput 
             value={data.mental.stability} 
@@ -604,11 +535,6 @@ export default function CheckIn() {
             onChange={(v) => updateSection("work", "growth", v)} 
             label="Чувство роста" 
           />
-          <Toggle 
-            value={data.work.stuck} 
-            onChange={(v) => updateSection("work", "stuck", v)} 
-            label="Чувство тупика" 
-          />
         </div>
       )
     },
@@ -714,6 +640,15 @@ export default function CheckIn() {
             min={0} 
             max={50000} 
           />
+          <NumberInput 
+            value={data.habits.screenTime} 
+            onChange={(v) => updateSection("habits", "screenTime", v)} 
+            label="Экранное время" 
+            min={0} 
+            max={24} 
+            unit="ч"
+            testId="screen-time"
+          />
         </div>
       )
     },
@@ -725,11 +660,6 @@ export default function CheckIn() {
             value={data.meaning.satisfaction} 
             onChange={(v) => updateSection("meaning", "satisfaction", v)} 
             label="Удовлетворённость днём" 
-          />
-          <ScaleInput 
-            value={data.meaning.sense} 
-            onChange={(v) => updateSection("meaning", "sense", v)} 
-            label="Ощущение смысла" 
           />
           <ScaleInput 
             value={data.meaning.ownership} 
