@@ -760,20 +760,118 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
           {/* ====== MONTH VIEW ====== */}
           {analyticsPeriod === "month" && monthAnalytics && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5" data-testid="month-summary">
-                <StatCard icon={Dumbbell} iconColor="text-primary" iconBg="bg-primary/10" value={monthAnalytics.workoutCount} label="Тренировок" testId="text-month-workouts" />
-                <StatCard icon={TrendingUp} iconColor="text-primary" iconBg="bg-primary/10" value={monthAnalytics.statusCounts.progress} label="В прогрессе" testId="text-month-progress" />
-                <StatCard icon={ArrowDownRight} iconColor="text-red-400" iconBg="bg-red-500/10" value={monthAnalytics.statusCounts.stagnation + monthAnalytics.statusCounts.regress} label="Без роста / регресс" testId="text-month-no-growth" />
-                <StatCard icon={Calendar} iconColor="text-blue-400" iconBg="bg-blue-500/10" value={monthAnalytics.avgDaysBetween || "—"} label="Дней между трен." testId="text-month-stability" />
+              {/* 1) Month Summary */}
+              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="month-summary">
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Итог месяца</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-primary/[0.06] border border-primary/15 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-primary block" data-testid="text-month-workouts">{monthAnalytics.workoutCount}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Тренировок</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block" data-testid="text-month-progress">{monthAnalytics.statusCounts.progress}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">В прогрессе</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className={clsx("text-2xl font-display font-bold block", (monthAnalytics.statusCounts.stagnation + monthAnalytics.statusCounts.regress) > 0 ? "text-red-400" : "text-white")} data-testid="text-month-no-growth">
+                      {monthAnalytics.statusCounts.stagnation + monthAnalytics.statusCounts.regress}
+                    </span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Без роста</span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                    <span className="text-2xl font-display font-bold text-white block" data-testid="text-month-stability">{monthAnalytics.avgDaysBetween || "—"}</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Дн. между трен.</span>
+                  </div>
+                </div>
               </div>
 
+              {/* 2) Weekly Trend Chart */}
+              {(() => {
+                const vols = monthAnalytics.weeklyChartData.map(d => d.value);
+                const labels = monthAnalytics.weeklyChartData.map(d => d.label);
+                const maxV = Math.max(...vols, 1);
+                const W = 340;
+                const H = 100;
+                const padX = 40;
+                const padY = 16;
+                const chartW = W - padX * 2;
+                const chartH = H - padY * 2;
+                const pts = vols.map((v, i) => ({
+                  x: padX + (i / (vols.length - 1)) * chartW,
+                  y: padY + chartH - (v / maxV) * chartH,
+                  v,
+                }));
+
+                let pathD = `M ${pts[0].x} ${pts[0].y}`;
+                for (let i = 1; i < pts.length; i++) {
+                  const cp1x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * 0.4;
+                  const cp1y = pts[i - 1].y;
+                  const cp2x = pts[i].x - (pts[i].x - pts[i - 1].x) * 0.4;
+                  const cp2y = pts[i].y;
+                  pathD += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${pts[i].x} ${pts[i].y}`;
+                }
+                const areaD = `${pathD} L ${pts[pts.length - 1].x} ${padY + chartH} L ${pts[0].x} ${padY + chartH} Z`;
+                const trendDir = vols[vols.length - 1] > vols[0] * 1.1 ? "up" : vols[vols.length - 1] < vols[0] * 0.9 ? "down" : "flat";
+                const lineColor = trendDir === "up" ? "hsl(158,64%,52%)" : trendDir === "down" ? "hsl(0,72%,60%)" : "hsl(45,93%,60%)";
+                const gradId = "trendMonth";
+
+                return (
+                  <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2" data-testid="month-trend-chart">
+                    <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд нагрузки</h3>
+                    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }}>
+                      <defs>
+                        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={lineColor} stopOpacity="0.25" />
+                          <stop offset="100%" stopColor={lineColor} stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d={areaD} fill={`url(#${gradId})`} />
+                      <path d={pathD} fill="none" stroke={lineColor} strokeWidth="2.5" strokeLinecap="round" />
+                      {pts.map((p, i) => (
+                        <g key={i}>
+                          <circle cx={p.x} cy={p.y} r={i === pts.length - 1 ? 5 : 3.5} fill={lineColor} stroke="rgba(0,0,0,0.4)" strokeWidth="1.5" />
+                          <text x={p.x} y={p.y - 10} textAnchor="middle" fill="white" fontSize="10" fontWeight="bold" fontFamily="sans-serif">
+                            {p.v >= 1000 ? `${(p.v / 1000).toFixed(1)}т` : p.v}
+                          </text>
+                          <text x={p.x} y={padY + chartH + 13} textAnchor="middle" fill="rgba(255,255,255,0.4)" fontSize="8" fontWeight="bold" fontFamily="sans-serif">
+                            {labels[i]}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                    <div className="text-center">
+                      <span className={clsx("text-xs font-bold",
+                        trendDir === "up" ? "text-primary" : trendDir === "down" ? "text-red-400" : "text-yellow-400"
+                      )}>
+                        {trendDir === "up" ? "↗ рост" : trendDir === "down" ? "↘ спад" : "→ плато"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 3) Exercise Status */}
               {(monthAnalytics.statusCounts.progress > 0 || monthAnalytics.statusCounts.stagnation > 0 || monthAnalytics.statusCounts.regress > 0) && (
                 <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="month-exercise-status">
-                  <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Статус упражнений</h3>
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
+                      <Activity className="w-3.5 h-3.5 text-primary" />
+                    </div>
+                    <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">Статус упражнений</h3>
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
-                    <ExerciseStatusBadge status="progress" count={monthAnalytics.statusCounts.progress} />
-                    <ExerciseStatusBadge status="stagnation" count={monthAnalytics.statusCounts.stagnation} />
-                    <ExerciseStatusBadge status="regress" count={monthAnalytics.statusCounts.regress} />
+                    <div className="rounded-xl bg-primary/[0.06] border border-primary/15 p-3 text-center space-y-1">
+                      <span className="text-2xl font-display font-bold text-primary block">{monthAnalytics.statusCounts.progress}</span>
+                      <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Рост</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                      <span className="text-2xl font-display font-bold text-yellow-400 block">{monthAnalytics.statusCounts.stagnation}</span>
+                      <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Застой</span>
+                    </div>
+                    <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
+                      <span className="text-2xl font-display font-bold text-red-400 block">{monthAnalytics.statusCounts.regress}</span>
+                      <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Регресс</span>
+                    </div>
                   </div>
                   {monthAnalytics.exerciseStatuses.length > 0 && (
                     <div className="space-y-1.5 pt-2 border-t border-white/5">
@@ -797,8 +895,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                 </div>
               )}
 
-              <BarChartBlock data={monthAnalytics.weeklyChartData} title="Тренд нагрузки по неделям" testId="month-trend-chart" />
-
+              {/* 4) Month Conclusion */}
               <InsightCard insights={monthAnalytics.insights} title="Вывод месяца" />
             </div>
           )}
