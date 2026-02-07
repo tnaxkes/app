@@ -144,7 +144,7 @@ function generateYearInsight(data: { breakdowns: number; rhythmPct: number; acti
 function generateYearFocus(data: { longestBreak: number; noisePct: number; rhythmPct: number }): string {
   if (data.longestBreak > 14) return "Не допускать пауз больше 7 дней";
   if (data.noisePct > 40) return "Сократить набор упражнений до 5–7 на цикл 8 недель";
-  if (data.rhythmPct < 60) return "Минимум 2 тренировки в неделю";
+  if (data.rhythmPct < 60) return "Минимум 2 тренировки каждые 7 дней";
   return "Держать текущий ритм и постепенно повышать нагрузку";
 }
 
@@ -299,7 +299,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
     };
 
     const weeklyChartData = weeklyVolumes.map((v, i) => ({
-      label: `Нед ${i + 1}`,
+      label: `${i + 1}`,
       value: v,
     }));
 
@@ -1083,7 +1083,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                   </div>
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
                     <span className="text-2xl font-display font-bold text-white block" data-testid="text-year-streak">{yearAnalytics.bestWeekStreak}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Серия недель</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Макс серия</span>
                   </div>
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
                     <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.longestBreak >= 14 ? "text-red-400" : "text-white")} data-testid="text-year-break">
@@ -1214,7 +1214,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                 <div className="grid grid-cols-3 gap-2">
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
                     <span className="text-2xl font-display font-bold text-white block" data-testid="text-year-freq">{yearAnalytics.avgFrequency}</span>
-                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Трен / нед</span>
+                    <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Трен / 7 дн</span>
                   </div>
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
                     <span className={clsx("text-2xl font-display font-bold block", yearAnalytics.rhythmPct >= 70 ? "text-primary" : yearAnalytics.rhythmPct >= 50 ? "text-yellow-400" : "text-red-400")} data-testid="text-year-rhythm">
@@ -1555,7 +1555,7 @@ export default function Sport() {
                 </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary/60 block leading-none mb-1">Тренировочный</span>
-                  <span className="text-xs font-bold uppercase tracking-widest text-white leading-none">План недели</span>
+                  <span className="text-xs font-bold uppercase tracking-widest text-white leading-none">План тренировок</span>
                 </div>
               </div>
               
@@ -1598,7 +1598,7 @@ export default function Sport() {
                   <textarea
                     value={plan}
                     onChange={(e) => setPlan(e.target.value)}
-                    placeholder="Расскажите о своих целях на эту неделю..."
+                    placeholder="Расскажите о своих тренировочных целях..."
                     className="w-full bg-black/20 rounded-2xl border border-white/10 focus:border-primary/50 focus:ring-0 text-sm text-white resize-none min-h-[120px] p-4 placeholder:text-white/10 transition-all font-light leading-relaxed"
                     autoFocus
                   />

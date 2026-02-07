@@ -29,7 +29,7 @@ import {
 
 const PERIODS = [
   { id: "day", label: "День" },
-  { id: "7days", label: "Неделя" },
+  { id: "7days", label: "7 дней" },
   { id: "month", label: "Месяц" },
   { id: "year", label: "Год" },
 ];
@@ -704,7 +704,7 @@ export default function Stats() {
         const avgScore = weekCheckins.length > 0
           ? Math.round(avg(weekCheckins.map((c) => overallDay(c.payload)).filter(Boolean)))
           : 0;
-        weeks.push({ label: `\u041D${w + 1}`, value: avgScore });
+        weeks.push({ label: `${w + 1}`, value: avgScore });
       }
       return weeks;
     }
@@ -751,7 +751,7 @@ export default function Stats() {
   const insights = useMemo(() => {
     if (!currentStats || current.length === 0) return [];
     const res = [];
-    const periodLabel = period === "day" ? "день" : period === "7days" ? "неделю" : period === "month" ? "месяц" : "год";
+    const periodLabel = period === "day" ? "день" : period === "7days" ? "7 дней" : period === "month" ? "месяц" : "год";
 
     const sleepD = deltaVal(currentStats.sleep, prevStats?.sleep);
     const mentalD = deltaVal(currentStats.mental, prevStats?.mental);
