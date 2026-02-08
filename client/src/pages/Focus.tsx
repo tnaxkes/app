@@ -78,6 +78,14 @@ export default function Focus() {
     persistLog({ progress: newProgress, status: newStatus });
   };
 
+  const handleSubtractProgress = (amount: number) => {
+    const newProgress = Math.max(0, dailyProgress - amount);
+    const newStatus = newProgress >= 100 ? "сделал" : (newProgress > 0 ? "частично" : "в процессе");
+    setDailyProgress(newProgress);
+    setDailyStatus(newStatus);
+    persistLog({ progress: newProgress, status: newStatus });
+  };
+
   const handleSetProgress = (val: number) => {
     const newStatus = val >= 100 ? "сделал" : (val > 0 ? "частично" : dailyStatus);
     setDailyProgress(val);
@@ -179,6 +187,15 @@ export default function Focus() {
 
             <div className="flex gap-3">
               <button
+                onClick={() => handleSubtractProgress(10)}
+                disabled={dailyProgress <= 0}
+                className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
+                style={{ background: "hsl(240 10% 10%)", border: "1px solid hsl(240 4% 18%)" }}
+                data-testid="button-focus-sub-10"
+              >
+                −10%
+              </button>
+              <button
                 onClick={() => handleAddProgress(10)}
                 disabled={dailyProgress >= 100}
                 className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
@@ -196,15 +213,16 @@ export default function Focus() {
               >
                 +25%
               </button>
-              <button
-                onClick={() => { handleSaveStatus("сделал", "ничего", 100); setIsFocusMode(false); }}
-                disabled={dailyProgress >= 100 && dailyStatus === "сделал"}
-                className="flex-1 py-3.5 rounded-[1rem] bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-50"
-                data-testid="button-focus-done"
-              >
-                Готово
-              </button>
             </div>
+
+            <button
+              onClick={() => { handleSaveStatus("сделал", "ничего", 100); setIsFocusMode(false); }}
+              disabled={dailyProgress >= 100 && dailyStatus === "сделал"}
+              className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all disabled:opacity-50 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+              data-testid="button-focus-done"
+            >
+              Готово
+            </button>
 
             {totalTaskCount > 0 && (
               <div className="rounded-[1.25rem] p-5 space-y-3" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
@@ -372,41 +390,48 @@ export default function Focus() {
                 )}
               </motion.div>
 
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="flex gap-1.5">
-                  <button
-                    onClick={(e) => { e.stopPropagation(); handleAddProgress(10); }}
-                    disabled={dailyProgress >= 100}
-                    className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
-                    data-testid="button-add-10"
-                  >
-                    +10%
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); handleAddProgress(25); }}
-                    disabled={dailyProgress >= 100}
-                    className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
-                    data-testid="button-add-25"
-                  >
-                    +25%
-                  </button>
-                </div>
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
-                  onClick={() => setIsFocusMode(true)}
-                  className="px-3 py-1.5 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold flex items-center gap-1.5 hover:bg-primary/20 transition-all"
-                  data-testid="button-enter-focus"
+                  onClick={(e) => { e.stopPropagation(); handleSubtractProgress(10); }}
+                  disabled={dailyProgress <= 0}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
+                  data-testid="button-sub-10"
                 >
-                  <Play className="w-3 h-3" />
-                  В фокусе
+                  −10%
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleAddProgress(10); }}
+                  disabled={dailyProgress >= 100}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
+                  data-testid="button-add-10"
+                >
+                  +10%
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleAddProgress(25); }}
+                  disabled={dailyProgress >= 100}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
+                  data-testid="button-add-25"
+                >
+                  +25%
                 </button>
                 <button
                   onClick={() => setIsEditingGoal(true)}
-                  className="text-xs text-muted-foreground hover:text-white transition-colors underline underline-offset-4"
+                  className="text-xs text-muted-foreground transition-colors underline underline-offset-4 ml-auto"
                   data-testid="button-edit-goal"
                 >
-                  Изменить цель
+                  Изменить
                 </button>
               </div>
+
+              <button
+                onClick={() => setIsFocusMode(true)}
+                className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+                data-testid="button-enter-focus"
+              >
+                <Play className="w-5 h-5" />
+                В фокусе
+              </button>
             </div>
           )}
         </section>
