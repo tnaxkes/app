@@ -13,6 +13,8 @@ interface GoalData {
   id: string;
   text: string;
   progressPercent: number;
+  notes?: string;
+  completed?: boolean;
 }
 
 interface DayGoals {
