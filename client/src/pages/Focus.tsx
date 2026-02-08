@@ -7,19 +7,12 @@ import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Brain, Activit
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
-import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals, saveFocusSession, getFocusSessionsForDay, loadLongTermGoals, saveLongTermGoals } from "@/data/dataClient";
+import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals, saveFocusSession, getFocusSessionsForDay } from "@/data/dataClient";
 
 interface GoalData {
   id: string;
   text: string;
   progressPercent: number;
-}
-
-interface LongTermGoalData {
-  id: string;
-  text: string;
-  progressPercent: number;
-  createdAt: string;
 }
 
 interface DayGoals {
@@ -171,11 +164,7 @@ export default function Focus() {
   const [editingGoalText, setEditingGoalText] = useState("");
   const [isAddingGoal, setIsAddingGoal] = useState(false);
 
-  const [longTermGoals, setLongTermGoals] = useState<LongTermGoalData[]>(() => loadLongTermGoals());
-  const [isAddingLTGoal, setIsAddingLTGoal] = useState(false);
-  const [editingLTGoalId, setEditingLTGoalId] = useState<string | null>(null);
-  const [editingLTGoalText, setEditingLTGoalText] = useState("");
-  const [ltSectionOpen, setLtSectionOpen] = useState(true);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [focusGoalId, setFocusGoalId] = useState<string | null>(null);
@@ -244,12 +233,18 @@ export default function Focus() {
   };
 
   const handleDeleteGoal = (goalId: string) => {
-    const updated = goals.filter(g => g.id !== goalId);
+    setDeleteConfirmId(goalId);
+  };
+
+  const confirmDeleteGoal = () => {
+    if (!deleteConfirmId) return;
+    const updated = goals.filter(g => g.id !== deleteConfirmId);
     persistGoals(updated);
-    if (editingGoalId === goalId) {
+    if (editingGoalId === deleteConfirmId) {
       setEditingGoalId(null);
       setEditingGoalText("");
     }
+    setDeleteConfirmId(null);
   };
 
   const handleAdjustProgress = (goalId: string, delta: number) => {
@@ -257,45 +252,6 @@ export default function Focus() {
       g.id === goalId ? { ...g, progressPercent: clampProgress(g.progressPercent + delta) } : g
     );
     persistGoals(updated);
-  };
-
-  const persistLTGoals = (updated: LongTermGoalData[]) => {
-    saveLongTermGoals(updated);
-    setLongTermGoals(updated);
-  };
-
-  const handleAddLTGoal = () => {
-    if (!editingLTGoalText.trim()) return;
-    const newGoal: LongTermGoalData = {
-      id: `lt_${Date.now()}`,
-      text: editingLTGoalText.trim(),
-      progressPercent: 0,
-      createdAt: todayDate,
-    };
-    persistLTGoals([...longTermGoals, newGoal]);
-    setIsAddingLTGoal(false);
-    setEditingLTGoalText("");
-  };
-
-  const handleEditLTGoal = () => {
-    if (!editingLTGoalId || !editingLTGoalText.trim()) return;
-    const updated = longTermGoals.map(g =>
-      g.id === editingLTGoalId ? { ...g, text: editingLTGoalText.trim() } : g
-    );
-    persistLTGoals(updated);
-    setEditingLTGoalId(null);
-    setEditingLTGoalText("");
-  };
-
-  const handleDeleteLTGoal = (goalId: string) => {
-    persistLTGoals(longTermGoals.filter(g => g.id !== goalId));
-  };
-
-  const handleAdjustLTProgress = (goalId: string, delta: number) => {
-    const updated = longTermGoals.map(g =>
-      g.id === goalId ? { ...g, progressPercent: clampProgress(g.progressPercent + delta) } : g
-    );
-    persistLTGoals(updated);
   };
 
   const handleStartFocus = (goalId: string | null) => {
@@ -653,75 +609,9 @@ export default function Focus() {
           )}
         </section>
 
-        {/* 5. LONG-TERM GOALS */}
-        <section className="mb-8">
-          <button
-            onClick={() => setLtSectionOpen(!ltSectionOpen)}
-            className="flex items-center justify-between gap-2 w-full mb-4"
-            data-testid="button-toggle-lt-goals"
-          >
-            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Долгосрочные цели</h3>
-            <ChevronRight className={clsx("w-4 h-4 text-muted-foreground/50 transition-transform", ltSectionOpen && "rotate-90")} />
-          </button>
-
-          {ltSectionOpen && (
-            <div className="space-y-3">
-              <AnimatePresence initial={false} mode="popLayout">
-                {longTermGoals.map((ltg, idx) => (
-                  editingLTGoalId === ltg.id ? (
-                    <motion.div key={ltg.id} layout>
-                      <GoalEditor
-                        label={ltg.text}
-                        value={editingLTGoalText}
-                        onChange={setEditingLTGoalText}
-                        onSave={handleEditLTGoal}
-                        onCancel={() => { setEditingLTGoalId(null); setEditingLTGoalText(""); }}
-                      />
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key={ltg.id}
-                      layout
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                    >
-                      <LongTermGoalCard
-                        goal={ltg}
-                        onEdit={() => { setEditingLTGoalId(ltg.id); setEditingLTGoalText(ltg.text); }}
-                        onDelete={() => handleDeleteLTGoal(ltg.id)}
-                        onAdjust={(delta) => handleAdjustLTProgress(ltg.id, delta)}
-                      />
-                    </motion.div>
-                  )
-                ))}
-              </AnimatePresence>
-
-              {isAddingLTGoal ? (
-                <GoalEditor
-                  label="Новая долгосрочная цель"
-                  value={editingLTGoalText}
-                  onChange={setEditingLTGoalText}
-                  onSave={handleAddLTGoal}
-                  onCancel={() => { setIsAddingLTGoal(false); setEditingLTGoalText(""); }}
-                />
-              ) : (
-                <button
-                  onClick={() => { setIsAddingLTGoal(true); setEditingLTGoalText(""); }}
-                  className="w-full flex items-center gap-3 p-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] text-muted-foreground transition-all"
-                  data-testid="button-add-lt-goal"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span className="text-sm">{longTermGoals.length === 0 ? "Добавить долгосрочную цель" : "Добавить ещё"}</span>
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
         <div className="h-px bg-white/5 my-2" />
 
-        {/* 6. TASKS */}
+        {/* 5. TASKS */}
         <section className="mb-8">
           <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
             <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
@@ -796,6 +686,46 @@ export default function Focus() {
         </section>
 
       </div>
+
+      <AnimatePresence>
+        {deleteConfirmId && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm"
+            onClick={() => setDeleteConfirmId(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm p-6 rounded-2xl border border-white/10 bg-[#1a1a1a] space-y-4"
+              data-testid="dialog-delete-confirm"
+            >
+              <p className="text-lg font-bold text-white">Удалить цель?</p>
+              <p className="text-sm text-muted-foreground">Это действие нельзя отменить.</p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDeleteConfirmId(null)}
+                  className="flex-1 py-3 rounded-xl border border-white/10 text-sm font-bold text-muted-foreground transition-all"
+                  data-testid="button-cancel-delete"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={confirmDeleteGoal}
+                  className="flex-1 py-3 rounded-xl bg-red-500/20 border border-red-500/30 text-sm font-bold text-red-400 transition-all"
+                  data-testid="button-confirm-delete"
+                >
+                  Удалить
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Layout>
   );
 }
@@ -922,94 +852,6 @@ function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus }: {
               "border border-red-500/20 text-red-400/80"
             )}
             data-testid={`button-goal-${goal.id}-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
-          >
-            {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function LongTermGoalCard({ goal, onEdit, onDelete, onAdjust }: {
-  goal: LongTermGoalData;
-  onEdit: () => void;
-  onDelete: () => void;
-  onAdjust: (delta: number) => void;
-}) {
-  const p = goal.progressPercent;
-  const isPositive = p > 0;
-  const isNegative = p < 0;
-
-  const daysAgo = Math.floor((Date.now() - new Date(goal.createdAt).getTime()) / 86400000);
-  const ageLabel = daysAgo === 0 ? "сегодня" : daysAgo === 1 ? "1 день" : daysAgo < 5 ? `${daysAgo} дня` : `${daysAgo} дней`;
-
-  return (
-    <div className="space-y-2" data-testid={`card-lt-goal-${goal.id}`}>
-      <div className="p-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] relative">
-        <div className="flex items-start justify-between gap-2 mb-1">
-          <span className="text-[10px] text-muted-foreground/50">{ageLabel}</span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onEdit}
-              className="text-[10px] text-muted-foreground/50 underline underline-offset-4 transition-colors"
-              data-testid={`button-edit-lt-goal-${goal.id}`}
-            >
-              Изменить
-            </button>
-            <button
-              onClick={onDelete}
-              className="p-1 text-muted-foreground/30 hover:text-red-400 transition-colors"
-              data-testid={`button-delete-lt-goal-${goal.id}`}
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-        <p className="text-base font-display font-bold leading-tight text-white/90 mb-2" data-testid={`text-lt-goal-${goal.id}`}>{goal.text}</p>
-
-        <div className="space-y-1.5">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Прогресс</span>
-            <span className={clsx("text-xs font-bold", progressColor(p))} data-testid={`text-lt-progress-${goal.id}`}>
-              {formatProgress(p)}
-            </span>
-          </div>
-          <div className="h-1 rounded-full bg-white/10 relative overflow-hidden">
-            <div className="absolute inset-0 flex">
-              <div className="w-1/2" />
-              <div className="w-px bg-white/15 h-full" />
-              <div className="w-1/2" />
-            </div>
-            {isPositive && (
-              <div
-                className="absolute top-0 left-1/2 h-full rounded-r-full bg-primary/70 transition-all duration-300"
-                style={{ width: `${progressBarWidth(p) / 2}%` }}
-              />
-            )}
-            {isNegative && (
-              <div
-                className="absolute top-0 h-full rounded-l-full bg-red-400/70 transition-all duration-300"
-                style={{ width: `${progressBarWidth(p) / 2}%`, right: "50%" }}
-              />
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex gap-1">
-        {PROGRESS_DELTAS.map(d => (
-          <button
-            key={d}
-            onClick={() => onAdjust(d)}
-            disabled={(d < 0 && p <= -100) || (d > 0 && p >= 100)}
-            className={clsx(
-              "flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all disabled:opacity-30",
-              d === 0 ? "border border-white/[0.07] text-muted-foreground/60" :
-              d > 0 ? "border border-primary/15 text-primary/60" :
-              "border border-red-500/15 text-red-400/60"
-            )}
-            data-testid={`button-lt-${goal.id}-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
           >
             {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
           </button>
