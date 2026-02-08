@@ -788,7 +788,12 @@ function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus }: {
 
   return (
     <div className="space-y-3" data-testid={`card-goal-${goal.id}`}>
-      <div className="p-5 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden">
+      <div className={clsx(
+        "p-5 rounded-2xl border relative overflow-hidden transition-all duration-500",
+        isPositive && "border-primary/25 bg-primary/[0.04] shadow-[0_0_20px_-4px_hsl(158_64%_52%/0.15)]",
+        isNegative && "border-red-400/25 bg-red-500/[0.04] shadow-[0_0_20px_-4px_hsl(0_63%_50%/0.15)]",
+        !isPositive && !isNegative && "border-white/10 bg-white/[0.03]"
+      )}>
         <div className="flex items-start justify-between gap-2 mb-1">
           <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Цель {index + 1}</h3>
           <div className="flex items-center gap-2">
