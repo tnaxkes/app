@@ -839,23 +839,28 @@ function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus }: {
         </div>
       </div>
 
-      <div className="flex gap-1.5">
-        {PROGRESS_DELTAS.map(d => (
-          <button
-            key={d}
-            onClick={() => onAdjust(d)}
-            disabled={(d < 0 && p <= -100) || (d > 0 && p >= 100)}
-            className={clsx(
-              "flex-1 py-2 rounded-xl text-[11px] font-bold transition-all disabled:opacity-30",
-              d === 0 ? "border border-white/10 text-muted-foreground" :
-              d > 0 ? "border border-primary/20 text-primary/80" :
-              "border border-red-500/20 text-red-400/80"
-            )}
-            data-testid={`button-goal-${goal.id}-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
-          >
-            {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
-          </button>
-        ))}
+      <div className="flex gap-2">
+        {PROGRESS_DELTAS.map(d => {
+          const isLarge = Math.abs(d) === 25;
+          return (
+            <button
+              key={d}
+              onClick={() => onAdjust(d)}
+              disabled={(d < 0 && p <= -100) || (d > 0 && p >= 100)}
+              className={clsx(
+                "relative flex-1 py-2.5 rounded-xl text-[11px] font-semibold transition-all duration-200 disabled:opacity-20 disabled:pointer-events-none",
+                d === 0 && "bg-white/[0.06] text-white/40",
+                d > 0 && !isLarge && "bg-primary/[0.08] text-primary/70",
+                d > 0 && isLarge && "bg-primary/[0.14] text-primary",
+                d < 0 && !isLarge && "bg-red-500/[0.08] text-red-400/70",
+                d < 0 && isLarge && "bg-red-500/[0.14] text-red-400",
+              )}
+              data-testid={`button-goal-${goal.id}-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
+            >
+              {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
