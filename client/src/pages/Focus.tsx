@@ -3,11 +3,11 @@ import { useState, useMemo } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Brain, Activity, ChevronRight, Circle, Trash2 } from "lucide-react";
+import { Check, X, Plus, Target as TargetIcon, User, Flame, Brain, Activity, ChevronRight, Trash2 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
-import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals, saveFocusSession, getFocusSessionsForDay } from "@/data/dataClient";
+import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals } from "@/data/dataClient";
 
 import type { GoalData, DayGoals } from "@/types/goals";
 
@@ -161,19 +161,11 @@ export default function Focus() {
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  const [isFocusMode, setIsFocusMode] = useState(false);
-  const [focusGoalId, setFocusGoalId] = useState<string | null>(null);
-  const [focusStartTime, setFocusStartTime] = useState<number | null>(null);
-  const [showFocusEnd, setShowFocusEnd] = useState(false);
-  const [selectedDelta, setSelectedDelta] = useState<number | null>(null);
-
   const streak = getStreak(todayDate);
   const todayCheckin = getCheckin(todayDate);
   const recentCheckins = useMemo(() => getRecentCheckins(todayDate, 7), [todayDate]);
   const stateIndex = todayCheckin ? calcStateIndex(todayCheckin) : null;
   const recommendation = useMemo(() => generateRecommendation(todayCheckin, recentCheckins), [todayCheckin, recentCheckins]);
-
-  const todaySessions = getFocusSessionsForDay(todayDate);
 
   const persistGoals = (updatedGoals: GoalData[]) => {
     const data: DayGoals = { goals: updatedGoals };
@@ -249,47 +241,6 @@ export default function Focus() {
     persistGoals(updated);
   };
 
-  const handleStartFocus = (goalId: string | null) => {
-    setFocusGoalId(goalId);
-    setFocusStartTime(Date.now());
-    setShowFocusEnd(false);
-    setSelectedDelta(null);
-    setIsFocusMode(true);
-  };
-
-  const handleEndFocus = () => {
-    setShowFocusEnd(true);
-  };
-
-  const handleCompleteFocusSession = () => {
-    const delta = selectedDelta ?? 0;
-    const endTime = Date.now();
-    const durationMin = focusStartTime ? Math.round((endTime - focusStartTime) / 60000) : 0;
-
-    const session = {
-      id: `fs_${Date.now()}`,
-      date: todayDate,
-      start: focusStartTime,
-      end: endTime,
-      durationMin,
-      goalId: focusGoalId || "none",
-      progressDeltaPercent: delta,
-    };
-    saveFocusSession(session);
-
-    if (focusGoalId) {
-      const updated = goals.map(g =>
-        g.id === focusGoalId ? { ...g, progressPercent: clampProgress(g.progressPercent + delta) } : g
-      );
-      persistGoals(updated);
-    }
-
-    setIsFocusMode(false);
-    setShowFocusEnd(false);
-    setSelectedDelta(null);
-    setFocusStartTime(null);
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (input.trim()) {
@@ -301,158 +252,6 @@ export default function Focus() {
   const activeTasks = tasks.filter(t => !t.completed);
   const completedTasks = tasks.filter(t => t.completed);
   const hasCompleted = completedTasks.length > 0;
-
-  const totalTaskCount = tasks.length;
-
-  const focusLinkedGoal = focusGoalId ? goals.find(g => g.id === focusGoalId) || null : null;
-
-  if (isFocusMode) {
-    return (
-      <Layout title="Фокус" showHeader={false}>
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="fixed inset-0 z-[90] flex flex-col items-center justify-start p-5 pt-12 overflow-y-auto"
-          style={{ background: "linear-gradient(160deg, hsl(240 10% 6%) 0%, hsl(240 10% 3%) 60%, hsl(158 30% 6%) 100%)" }}
-        >
-          <div className="w-full max-w-[420px] space-y-5">
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
-                <span className="text-primary font-bold text-sm uppercase tracking-widest" data-testid="text-focus-mode-label">В фокусе</span>
-              </div>
-              <button
-                onClick={() => { setIsFocusMode(false); setShowFocusEnd(false); }}
-                className="p-2 rounded-xl text-muted-foreground transition-colors"
-                data-testid="button-exit-focus"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {focusLinkedGoal ? (
-              <div className="rounded-[1.25rem] p-6 space-y-3" style={{ background: "linear-gradient(135deg, hsl(158 64% 52% / 0.15) 0%, hsl(158 64% 52% / 0.05) 100%)", border: "1px solid hsl(158 64% 52% / 0.2)" }}>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary/70">Цель</p>
-                <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-focus-mode-goal">{focusLinkedGoal.text}</p>
-                <p className={clsx("text-lg font-bold", progressColor(focusLinkedGoal.progressPercent))} data-testid="text-focus-goal-progress">
-                  {formatProgress(focusLinkedGoal.progressPercent)}
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-[1.25rem] p-6" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground mb-2">Без цели</p>
-                <p className="text-lg text-white/70">Свободный фокус</p>
-              </div>
-            )}
-
-            {goals.length > 0 && (
-              <div className="flex gap-2 flex-wrap">
-                {goals.map(g => (
-                  <button
-                    key={g.id}
-                    onClick={() => setFocusGoalId(g.id)}
-                    className={clsx(
-                      "py-2 px-3 rounded-xl text-xs font-bold transition-all truncate max-w-[140px]",
-                      focusGoalId === g.id
-                        ? "bg-primary/20 text-primary border border-primary/30"
-                        : "text-muted-foreground border border-white/10"
-                    )}
-                    data-testid={`button-focus-link-${g.id}`}
-                  >
-                    {g.text.length > 15 ? g.text.slice(0, 15) + "…" : g.text}
-                  </button>
-                ))}
-                <button
-                  onClick={() => setFocusGoalId(null)}
-                  className={clsx(
-                    "py-2 px-3 rounded-xl text-xs font-bold transition-all",
-                    focusGoalId === null
-                      ? "bg-primary/20 text-primary border border-primary/30"
-                      : "text-muted-foreground border border-white/10"
-                  )}
-                  data-testid="button-focus-link-none"
-                >
-                  Без цели
-                </button>
-              </div>
-            )}
-
-            {!showFocusEnd ? (
-              <button
-                onClick={handleEndFocus}
-                className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-                data-testid="button-focus-done"
-              >
-                Завершить сессию
-              </button>
-            ) : (
-              <div className="rounded-[1.25rem] p-6 space-y-5" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
-                <p className="text-sm font-bold text-white text-center">Как продвинулся?</p>
-                <div className="flex gap-2">
-                  {PROGRESS_DELTAS.map(d => (
-                    <button
-                      key={d}
-                      onClick={() => setSelectedDelta(d)}
-                      className={clsx(
-                        "flex-1 py-3 rounded-xl text-sm font-bold transition-all",
-                        selectedDelta === d
-                          ? d > 0 ? "bg-primary/20 text-primary border border-primary/30"
-                            : d < 0 ? "bg-red-500/20 text-red-400 border border-red-500/30"
-                            : "bg-white/10 text-white border border-white/20"
-                          : "text-muted-foreground border border-white/10"
-                      )}
-                      data-testid={`button-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
-                    >
-                      {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  onClick={handleCompleteFocusSession}
-                  disabled={selectedDelta === null}
-                  className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] disabled:opacity-40"
-                  data-testid="button-confirm-session"
-                >
-                  Сохранить
-                </button>
-              </div>
-            )}
-
-            {totalTaskCount > 0 && (
-              <div className="rounded-[1.25rem] p-5 space-y-3" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Задачи на сегодня</p>
-                <div className="space-y-2.5">
-                  {tasks.slice(0, 5).map(task => (
-                    <div key={task.id} className="flex items-center gap-3">
-                      <button
-                        onClick={() => toggleTask(task.id)}
-                        className={clsx(
-                          "flex-shrink-0 w-5 h-5 rounded-full border flex items-center justify-center transition-all",
-                          task.completed ? "bg-primary border-primary" : "border-white/20"
-                        )}
-                        data-testid={`button-focus-toggle-${task.id}`}
-                      >
-                        {task.completed && <Check className="w-3 h-3 text-primary-foreground" strokeWidth={3} />}
-                      </button>
-                      <span className={clsx(
-                        "text-sm leading-tight",
-                        task.completed ? "text-muted-foreground line-through" : "text-white/80"
-                      )}>{task.title}</span>
-                    </div>
-                  ))}
-                  {tasks.length > 5 && (
-                    <p className="text-xs text-muted-foreground pl-8">+{tasks.length - 5} ещё</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-          </div>
-        </motion.div>
-      </Layout>
-    );
-  }
 
   return (
     <Layout title="Фокус" showHeader={false}>
@@ -541,7 +340,6 @@ export default function Focus() {
                     onEdit={() => handleStartEditing(goal.id)}
                     onDelete={() => handleDeleteGoal(goal.id)}
                     onAdjust={(delta) => handleAdjustProgress(goal.id, delta)}
-                    onStartFocus={() => handleStartFocus(goal.id)}
                     onNavigate={() => navigate(`/goal/${goal.id}`)}
                   />
                 </motion.div>
@@ -586,23 +384,6 @@ export default function Focus() {
             </button>
           )}
 
-          {activeGoals.length > 0 && !isAddingGoal && !editingGoalId && (
-            <button
-              onClick={() => handleStartFocus(activeGoals[0]?.id || null)}
-              className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-              data-testid="button-enter-focus"
-            >
-              <Play className="w-5 h-5" />
-              Начать фокус
-            </button>
-          )}
-
-          {todaySessions.length > 0 && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Circle className="w-3 h-3" />
-              <span data-testid="text-sessions-count">Сессий сегодня: {todaySessions.length}</span>
-            </div>
-          )}
         </section>
 
         <div className="h-px bg-white/5 my-2" />
@@ -770,13 +551,12 @@ function GoalEditor({ label, value, onChange, onSave, onCancel }: {
   );
 }
 
-function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus, onNavigate }: {
+function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onNavigate }: {
   goal: GoalData;
   index: number;
   onEdit: () => void;
   onDelete: () => void;
   onAdjust: (delta: number) => void;
-  onStartFocus: () => void;
   onNavigate: () => void;
 }) {
   const p = goal.progressPercent;
