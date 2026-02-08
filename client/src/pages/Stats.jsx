@@ -25,6 +25,7 @@ import {
   getTodayISO,
   getCheckin,
   listCheckinsInRange,
+  getCompletedGoalsCount,
 } from "@/data/dataClient";
 
 const PERIODS = [
@@ -640,6 +641,7 @@ export default function Stats() {
   const [selectedSphere, setSelectedSphere] = useState(null);
 
   const [workoutCount, setWorkoutCount] = useState(0);
+  const [completedGoalsCount, setCompletedGoalsCount] = useState(0);
 
   useEffect(() => {
     try {
@@ -651,6 +653,12 @@ export default function Stats() {
       const filtered = workouts.filter((w) => w.date >= fromISO && w.date <= todayISO);
       setWorkoutCount(filtered.length);
     } catch {}
+  }, [period, todayISO]);
+
+  useEffect(() => {
+    const n = period === "day" ? 1 : period === "7days" ? 7 : period === "month" ? 30 : 365;
+    const fromISO = isoShift(todayISO, -(n - 1));
+    setCompletedGoalsCount(getCompletedGoalsCount(fromISO, todayISO));
   }, [period, todayISO]);
 
   const { current, previous, currentStats, prevStats } = useMemo(() => {
@@ -913,6 +921,13 @@ export default function Stats() {
             label="Тренировки"
             value={workoutCount}
             color="hsl(217, 91%, 60%)"
+          />
+          <SummaryCard
+            icon={Target}
+            label="Цели"
+            value={completedGoalsCount}
+            sub="выполнено"
+            color="hsl(262, 83%, 58%)"
           />
         </div>
 

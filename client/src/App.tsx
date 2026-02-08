@@ -10,6 +10,7 @@ import Sport from "@/pages/Sport";
 import Profile from "@/pages/Profile";
 import Stats from "@/pages/Stats";
 import CheckIn from "@/pages/CheckIn";
+import GoalDetail from "@/pages/GoalDetail";
 import { Layout } from "@/components/Layout";
 import { ArrowRight, User } from "lucide-react";
 
@@ -69,6 +70,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Focus} />
+      <Route path="/goal/:id" component={GoalDetail} />
       <Route path="/sport" component={Sport} />
       <Route path="/checkin" component={CheckIn} />
       <Route path="/stats" component={Stats} />

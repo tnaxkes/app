@@ -4,7 +4,7 @@ import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
 import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Brain, Activity, ChevronRight, Circle, Trash2 } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals, saveFocusSession, getFocusSessionsForDay } from "@/data/dataClient";
@@ -153,6 +153,7 @@ function migrateOldGoals(stored: any): GoalData[] {
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
   const { getLog, saveLog, getStreak } = useDailyLogs();
+  const [, navigate] = useLocation();
   const [input, setInput] = useState("");
 
   const todayDate = getTodayISO();
@@ -161,6 +162,8 @@ export default function Focus() {
   const storedGoals = getDailyGoals(todayDate);
 
   const [goals, setGoals] = useState<GoalData[]>(() => migrateOldGoals(storedGoals));
+
+  const activeGoals = useMemo(() => goals.filter(g => !g.completed), [goals]);
 
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [editingGoalText, setEditingGoalText] = useState("");
@@ -523,7 +526,7 @@ export default function Focus() {
         <section className="mb-8 space-y-4">
 
           <AnimatePresence initial={false} mode="popLayout">
-            {goals.map((goal, idx) => (
+            {activeGoals.map((goal, idx) => (
               editingGoalId === goal.id ? (
                 <motion.div key={goal.id} layout>
                   <GoalEditor
@@ -549,6 +552,7 @@ export default function Focus() {
                     onDelete={() => handleDeleteGoal(goal.id)}
                     onAdjust={(delta) => handleAdjustProgress(goal.id, delta)}
                     onStartFocus={() => handleStartFocus(goal.id)}
+                    onNavigate={() => navigate(`/goal/${goal.id}`)}
                   />
                 </motion.div>
               )
@@ -557,13 +561,13 @@ export default function Focus() {
 
           {isAddingGoal ? (
             <GoalEditor
-              label={`Цель ${goals.length + 1}`}
+              label={`Цель ${activeGoals.length + 1}`}
               value={editingGoalText}
               onChange={setEditingGoalText}
               onSave={handleSaveNewGoal}
               onCancel={() => { setIsAddingGoal(false); setEditingGoalText(""); }}
             />
-          ) : goals.length === 0 ? (
+          ) : activeGoals.length === 0 ? (
             <motion.button
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -592,9 +596,9 @@ export default function Focus() {
             </button>
           )}
 
-          {goals.length > 0 && !isAddingGoal && !editingGoalId && (
+          {activeGoals.length > 0 && !isAddingGoal && !editingGoalId && (
             <button
-              onClick={() => handleStartFocus(goals[0]?.id || null)}
+              onClick={() => handleStartFocus(activeGoals[0]?.id || null)}
               className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
               data-testid="button-enter-focus"
             >
@@ -776,13 +780,14 @@ function GoalEditor({ label, value, onChange, onSave, onCancel }: {
   );
 }
 
-function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus }: {
+function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus, onNavigate }: {
   goal: GoalData;
   index: number;
   onEdit: () => void;
   onDelete: () => void;
   onAdjust: (delta: number) => void;
   onStartFocus: () => void;
+  onNavigate: () => void;
 }) {
   const p = goal.progressPercent;
   const isPositive = p > 0;
@@ -790,24 +795,27 @@ function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus }: {
 
   return (
     <div className="space-y-3" data-testid={`card-goal-${goal.id}`}>
-      <div className={clsx(
-        "p-5 rounded-2xl border relative overflow-hidden transition-all duration-500",
-        isPositive && "border-primary/25 bg-primary/[0.04] shadow-[0_0_20px_-4px_hsl(158_64%_52%/0.15)]",
-        isNegative && "border-red-400/25 bg-red-500/[0.04] shadow-[0_0_20px_-4px_hsl(0_63%_50%/0.15)]",
-        !isPositive && !isNegative && "border-white/10 bg-white/[0.03]"
-      )}>
+      <div
+        onClick={onNavigate}
+        className={clsx(
+          "p-5 rounded-2xl border relative overflow-hidden transition-all duration-500 cursor-pointer",
+          isPositive && "border-primary/25 bg-primary/[0.04] shadow-[0_0_20px_-4px_hsl(158_64%_52%/0.15)]",
+          isNegative && "border-red-400/25 bg-red-500/[0.04] shadow-[0_0_20px_-4px_hsl(0_63%_50%/0.15)]",
+          !isPositive && !isNegative && "border-white/10 bg-white/[0.03]"
+        )}
+      >
         <div className="flex items-start justify-between gap-2 mb-1">
           <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Цель {index + 1}</h3>
           <div className="flex items-center gap-2">
             <button
-              onClick={onEdit}
+              onClick={(e) => { e.stopPropagation(); onEdit(); }}
               className="text-[10px] text-muted-foreground/60 underline underline-offset-4 transition-colors"
               data-testid={`button-edit-goal-${goal.id}`}
             >
               Изменить
             </button>
             <button
-              onClick={onDelete}
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
               className="p-1 text-muted-foreground/40 hover:text-red-400 transition-colors"
               data-testid={`button-delete-goal-${goal.id}`}
             >
@@ -815,7 +823,10 @@ function GoalCard({ goal, index, onEdit, onDelete, onAdjust, onStartFocus }: {
             </button>
           </div>
         </div>
-        <p className="text-xl font-display font-bold leading-tight text-white mb-3" data-testid={`text-goal-${goal.id}`}>{goal.text}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xl font-display font-bold leading-tight text-white mb-3 flex-1" data-testid={`text-goal-${goal.id}`}>{goal.text}</p>
+          <ChevronRight className="w-4 h-4 text-muted-foreground/40 shrink-0 mb-2" />
+        </div>
 
         <div className="space-y-2">
           <div className="flex justify-between items-center">
