@@ -216,9 +216,8 @@ export default function Focus() {
             </div>
 
             <button
-              onClick={() => { handleSaveStatus("сделал", "ничего", 100); setIsFocusMode(false); }}
-              disabled={dailyProgress >= 100 && dailyStatus === "сделал"}
-              className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all disabled:opacity-50 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+              onClick={() => { handleSaveStatus(dailyProgress >= 100 ? "сделал" : (dailyProgress > 0 ? "частично" : "в процессе"), "ничего", dailyProgress); setIsFocusMode(false); }}
+              className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
               data-testid="button-focus-done"
             >
               Готово
