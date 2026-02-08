@@ -1,233 +1,254 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Layout } from "@/components/Layout";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  Calendar, 
+import {
+  ArrowLeft,
   ChevronRight,
-  Activity,
+  User,
+  Crown,
+  Bell,
+  MessageCircle,
   X,
-  ArrowLeft
 } from "lucide-react";
 import { clsx } from "clsx";
 import { Link } from "wouter";
-import { getTodayISO, loadCheckins } from "@/data/dataClient";
+
+function MenuItem({ icon: Icon, iconBg, iconColor, label, right, onClick, testId }) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full flex items-center gap-4 px-4 py-4 transition-all text-left"
+      data-testid={testId}
+    >
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+        style={{ backgroundColor: iconBg }}
+      >
+        <Icon className="w-5 h-5" style={{ color: iconColor }} />
+      </div>
+      <span className="flex-1 text-[15px] font-semibold text-white">{label}</span>
+      {right && (
+        <span className="text-sm text-muted-foreground mr-1">{right}</span>
+      )}
+      <ChevronRight className="w-5 h-5 text-muted-foreground/40 shrink-0" />
+    </button>
+  );
+}
+
+function ProfileEditModal({ onClose }) {
+  const stored = localStorage.getItem("user_profile");
+  const profile = stored ? JSON.parse(stored) : {};
+  const [name, setName] = useState(profile.name || "");
+
+  const handleSave = () => {
+    const updated = { ...profile, name: name.trim() };
+    localStorage.setItem("user_profile", JSON.stringify(updated));
+    onClose();
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.95, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.95, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1a1a1e] p-6 space-y-5"
+        data-testid="modal-profile-edit"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-display font-bold text-white">Профиль</h2>
+          <button onClick={onClose} className="p-1 text-muted-foreground">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="space-y-2">
+          <label className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+            Имя
+          </label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-base focus:outline-none focus:border-primary/50 transition-colors"
+            data-testid="input-profile-name"
+          />
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={!name.trim()}
+          className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-40"
+          data-testid="button-save-profile"
+        >
+          Сохранить
+        </button>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function InfoModal({ title, content, onClose, testId }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end justify-center"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: 100, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 100, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[420px] max-h-[80vh] overflow-y-auto rounded-t-3xl border-t border-white/10 bg-[#0c0c0e] p-6 pb-10 space-y-4"
+        data-testid={testId}
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-display font-bold text-white">{title}</h2>
+          <button onClick={onClose} className="p-1 text-muted-foreground">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="text-sm text-white/70 leading-relaxed whitespace-pre-line">
+          {content}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
 
 export default function Profile() {
-  const [data, setData] = useState({ checkins: {} });
-  const [selectedDay, setSelectedDay] = useState(null);
+  const [showProfileEdit, setShowProfileEdit] = useState(false);
+  const [showModal, setShowModal] = useState(null);
 
-  useEffect(() => {
-    setData({ checkins: loadCheckins() });
-  }, []);
+  const userAgreementText = `Настоящее Пользовательское соглашение определяет условия использования приложения.
 
-  const today = getTodayISO();
+1. Приложение предназначено для личного использования в целях отслеживания продуктивности и самочувствия.
 
-  const getDayOverall = (checkin) => {
-    if (!checkin || !checkin.scores) return null;
-    const s = checkin.scores;
-    const vals = [s.energy, s.mood, s.focus, s.sleep, (11 - (s.stress || 5))];
-    const validVals = vals.filter(v => v !== undefined && v !== null);
-    if (validVals.length === 0) return null;
-    const avg = validVals.reduce((a, b) => a + b, 0) / validVals.length;
-    return Math.round(avg * 10); // scale to 0-100
-  };
+2. Все данные хранятся локально на вашем устройстве. Мы не собираем и не передаём персональные данные третьим лицам.
 
-  const getRangeAvg = (days) => {
-    const scores = days
-      .map(d => getDayOverall(data.checkins[d]))
-      .filter(s => s !== null);
-    if (scores.length === 0) return 0;
-    return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-  };
+3. Пользователь несёт ответственность за сохранность данных на своём устройстве.
 
-  const getSphereAvg = (days, formula) => {
-    const values = days.map(d => {
-      const c = data.checkins[d];
-      if (!c || !c.scores) return null;
-      return formula(c.scores);
-    }).filter(v => v !== null);
-    
-    if (values.length === 0) return 0;
-    return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10);
-  };
+4. Приложение предоставляется «как есть» без каких-либо гарантий.
 
-  const getDays = (offset, length) => {
-    return Array.from({ length }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (offset + i));
-      return d.toISOString().split("T")[0];
-    });
-  };
+5. Мы оставляем за собой право обновлять условия соглашения.`;
 
-  const last7 = getDays(0, 7);
-  const prev7 = getDays(7, 7);
-  const last14 = getDays(0, 14);
+  const privacyPolicyText = `Политика конфиденциальности описывает, как мы обрабатываем ваши данные.
 
-  const overallToday = getDayOverall(data.checkins[today]);
-  
-  const getStatus = (val) => {
-    if (val >= 70) return { label: "ресурс", color: "text-primary" };
-    if (val >= 45) return { label: "норма", color: "text-emerald-400" };
-    return { label: "истощение", color: "text-destructive" };
-  };
+1. Хранение данных: все данные приложения хранятся исключительно в локальном хранилище вашего браузера (localStorage).
 
-  const spheres = [
-    { 
-      name: "Продуктивность", 
-      calc: (s) => ( (s.focus||5) + (s.progress||5) + (s.control||5) + (11-(s.procrastination||5)) ) / 4 
-    },
-    { 
-      name: "Учёба", 
-      calc: (s) => ( (s.studyProgress||5) + (11-(s.taskDifficulty||5)) ) / 2 
-    },
-    { 
-      name: "Тело", 
-      calc: (s) => ( (s.body||5) + (s.activity||5) + (11-(s.tension||5)) ) / 3 
-    },
-    { 
-      name: "Ментальное", 
-      calc: (s) => ( (s.mood||5) + (s.calm||5) + (11-(s.anxiety||5)) + (11-(s.stress||5)) ) / 4 
-    },
-    { 
-      name: "Общее", 
-      calc: (s) => ( (s.energy||5) + (s.mood||5) + (s.focus||5) + (s.sleep||5) + (11-(s.stress||5)) ) / 5 
-    }
-  ];
+2. Сбор данных: приложение не отправляет данные на внешние серверы и не использует аналитику.
+
+3. Cookies: приложение не использует cookies для отслеживания.
+
+4. Безопасность: данные защищены стандартными механизмами безопасности браузера.
+
+5. Удаление данных: вы можете удалить все данные, очистив хранилище браузера.`;
 
   return (
     <Layout title="Профиль" showHeader={false}>
-      <div className="max-w-[420px] mx-auto px-4 pb-24 space-y-6 pt-6">
-        {/* Header with Back Button */}
-        <header className="flex items-center gap-4 mb-2">
+      <div className="max-w-[420px] mx-auto px-4 pb-24 pt-6">
+
+        <header className="flex items-center gap-4 mb-8">
           <Link href="/">
-            <button className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-white transition-all">
+            <button
+              className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground transition-all"
+              data-testid="button-back"
+            >
               <ArrowLeft className="w-5 h-5" />
             </button>
           </Link>
           <h1 className="text-3xl font-display font-bold text-white">Профиль</h1>
         </header>
-        {/* Card: Сейчас */}
-        <div className="glass-panel p-8 rounded-3xl border border-white/5 bg-white/5 text-center relative overflow-hidden">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-2">Сейчас</span>
-          {overallToday !== null ? (
-            <>
-              <div className="text-7xl font-display font-bold text-white mb-2">{overallToday}</div>
-              <div className={clsx("text-sm font-bold uppercase tracking-widest", getStatus(overallToday).color)}>
-                {getStatus(overallToday).label}
-              </div>
-            </>
-          ) : (
-            <div className="py-4">
-              <div className="text-2xl font-display font-bold text-white/20 mb-4">—</div>
-              <button className="text-primary text-xs font-bold uppercase tracking-widest border border-primary/20 px-4 py-2 rounded-xl">
-                Пройти тест дня
-              </button>
+
+        <div className="space-y-6">
+
+          <div>
+            <h2 className="text-sm font-bold text-white mb-3 px-1">Основные настройки</h2>
+            <div className="rounded-2xl border border-white/8 bg-white/[0.03] overflow-hidden divide-y divide-white/5">
+              <MenuItem
+                icon={User}
+                iconBg="hsl(217, 91%, 60%, 0.2)"
+                iconColor="hsl(217, 91%, 60%)"
+                label="Профиль"
+                onClick={() => setShowProfileEdit(true)}
+                testId="menu-profile"
+              />
+              <MenuItem
+                icon={Crown}
+                iconBg="hsl(262, 83%, 58%, 0.2)"
+                iconColor="hsl(262, 83%, 58%)"
+                label="Подписка"
+                right="Неактивна"
+                testId="menu-subscription"
+              />
+              <MenuItem
+                icon={Bell}
+                iconBg="hsl(0, 84%, 60%, 0.2)"
+                iconColor="hsl(0, 84%, 60%)"
+                label="Уведомления"
+                testId="menu-notifications"
+              />
+              <MenuItem
+                icon={MessageCircle}
+                iconBg="hsl(35, 92%, 50%, 0.2)"
+                iconColor="hsl(35, 92%, 50%)"
+                label="Обратиться в поддержку"
+                testId="menu-support"
+              />
             </div>
-          )}
-        </div>
-
-        {/* Card: Сферы */}
-        <div className="grid grid-cols-2 gap-3">
-          {spheres.map(sphere => {
-            const cur = getSphereAvg(last7, sphere.calc);
-            const prev = getSphereAvg(prev7, sphere.calc);
-            const delta = cur - prev;
-            return (
-              <div key={sphere.name} className="glass-panel p-5 rounded-2xl border border-white/5 bg-white/5">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-1">
-                  {sphere.name}
-                </span>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-display font-bold text-white">{cur || "—"}</span>
-                  {cur > 0 && prev > 0 && (
-                    <span className={clsx("text-[10px] font-bold flex items-center", delta >= 0 ? "text-primary" : "text-destructive")}>
-                      {delta >= 0 ? "+" : ""}{delta}
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Card: История */}
-        <div className="glass-panel rounded-2xl border border-white/5 bg-white/5 overflow-hidden">
-          <div className="p-4 border-b border-white/5 flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-primary" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-white">История (14д)</span>
           </div>
-          <div className="divide-y divide-white/5">
-            {last14.map(date => {
-              const score = getDayOverall(data.checkins[date]);
-              return (
-                <button
-                  key={date}
-                  onClick={() => data.checkins[date] && setSelectedDay({ date, ...data.checkins[date] })}
-                  className="w-full flex items-center justify-between p-4 hover:bg-white/5 transition-colors disabled:opacity-30"
-                  disabled={!data.checkins[date]}
-                >
-                  <span className="text-xs text-muted-foreground">{date === today ? "Сегодня" : date}</span>
-                  <div className="flex items-center gap-3">
-                    {score !== null && <span className="text-sm font-bold text-white">{score}</span>}
-                    <ChevronRight className="w-4 h-4 text-muted-foreground/30" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* Details Modal */}
-        <AnimatePresence>
-          {selectedDay && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-center justify-center p-6"
-              onClick={() => setSelectedDay(null)}
+          <div className="space-y-1 px-1">
+            <button
+              onClick={() => setShowModal("agreement")}
+              className="text-sm font-medium text-blue-400 py-2 transition-all text-left"
+              data-testid="link-agreement"
             >
-              <motion.div
-                initial={{ scale: 0.9, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                className="w-full max-w-[400px] glass-panel p-8 rounded-3xl border-white/10 space-y-6 max-h-[80vh] overflow-y-auto"
-                onClick={e => e.stopPropagation()}
-              >
-                <div className="flex justify-between items-start">
-                  <h3 className="text-2xl font-display font-bold text-white">{selectedDay.date}</h3>
-                  <button onClick={() => setSelectedDay(null)} className="text-muted-foreground hover:text-white">
-                    <X className="w-6 h-6" />
-                  </button>
-                </div>
+              Пользовательское соглашение
+            </button>
+            <button
+              onClick={() => setShowModal("privacy")}
+              className="text-sm font-medium text-blue-400 py-2 transition-all text-left block"
+              data-testid="link-privacy"
+            >
+              Политика конфиденциальности
+            </button>
+          </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {Object.entries(selectedDay.scores || {}).map(([k, v]) => (
-                    <div key={k} className="bg-white/5 p-2 rounded-lg flex justify-between items-center">
-                      <span className="text-[10px] text-muted-foreground uppercase">{k}</span>
-                      <span className="text-xs font-bold text-white">{v}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-4 pt-4 border-t border-white/5">
-                  {[
-                    { label: 'Полезное', val: selectedDay.notes?.useful },
-                    { label: 'Утечка', val: selectedDay.notes?.drain },
-                    { label: 'Инсайт', val: selectedDay.notes?.insight }
-                  ].map(n => n.val && (
-                    <div key={n.label}>
-                      <span className="text-[10px] font-bold uppercase text-primary tracking-widest block mb-1">{n.label}</span>
-                      <p className="text-sm text-white italic">"{n.val}"</p>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        </div>
       </div>
+
+      <AnimatePresence>
+        {showProfileEdit && (
+          <ProfileEditModal onClose={() => setShowProfileEdit(false)} />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showModal === "agreement" && (
+          <InfoModal
+            title="Пользовательское соглашение"
+            content={userAgreementText}
+            onClose={() => setShowModal(null)}
+            testId="modal-agreement"
+          />
+        )}
+        {showModal === "privacy" && (
+          <InfoModal
+            title="Политика конфиденциальности"
+            content={privacyPolicyText}
+            onClose={() => setShowModal(null)}
+            testId="modal-privacy"
+          />
+        )}
+      </AnimatePresence>
     </Layout>
   );
 }
