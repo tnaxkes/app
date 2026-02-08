@@ -122,3 +122,23 @@ export const saveFocusSession = (session) => {
 export const getFocusSessionsForDay = (dayISO) => {
   return loadFocusSessions().filter(s => s.date === dayISO);
 };
+
+// === LONG-TERM GOALS ===
+// Array of { id, text, progressPercent, createdAt }
+
+export const loadLongTermGoals = () => {
+  try {
+    const data = localStorage.getItem("long_term_goals");
+    if (!data) return [];
+    const parsed = JSON.parse(data);
+    if (!Array.isArray(parsed)) throw new Error("Invalid");
+    return parsed;
+  } catch {
+    localStorage.setItem("long_term_goals", "[]");
+    return [];
+  }
+};
+
+export const saveLongTermGoals = (goals) => {
+  localStorage.setItem("long_term_goals", JSON.stringify(goals));
+};
