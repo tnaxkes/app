@@ -105,65 +105,136 @@ export default function Focus() {
 
   const progressSegments = [25, 50, 75, 100];
 
+  const progressRadius = 54;
+  const progressCircumference = 2 * Math.PI * progressRadius;
+  const progressOffset = progressCircumference - (dailyProgress / 100) * progressCircumference;
+
+  const completedTaskCount = tasks.filter(t => t.completed).length;
+  const totalTaskCount = tasks.length;
+
   if (isFocusMode) {
     return (
       <Layout title="Фокус" showHeader={false}>
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="fixed inset-0 z-[90] bg-black/98 flex flex-col items-center justify-center p-6"
+          className="fixed inset-0 z-[90] flex flex-col items-center justify-start p-5 pt-12 overflow-y-auto"
+          style={{ background: "linear-gradient(160deg, hsl(240 10% 6%) 0%, hsl(240 10% 3%) 60%, hsl(158 30% 6%) 100%)" }}
         >
-          <div className="w-full max-w-[420px] space-y-8 text-center">
-            <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/20 px-4 py-2 rounded-full">
-              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span className="text-primary font-bold text-sm uppercase tracking-widest" data-testid="text-focus-mode-label">В фокусе</span>
+          <div className="w-full max-w-[420px] space-y-5">
+
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
+                <span className="text-primary font-bold text-sm uppercase tracking-widest" data-testid="text-focus-mode-label">В фокусе</span>
+              </div>
+              <button
+                onClick={() => setIsFocusMode(false)}
+                className="p-2 rounded-xl text-muted-foreground transition-colors"
+                data-testid="button-exit-focus"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="p-8 rounded-2xl border border-white/10 bg-white/5 space-y-6">
-              <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Цель дня</h3>
-              <p className="text-3xl font-display font-bold leading-tight text-white" data-testid="text-focus-mode-goal">{dailyGoal}</p>
+            <div className="rounded-[1.25rem] p-6 space-y-5" style={{ background: "linear-gradient(135deg, hsl(158 64% 52% / 0.15) 0%, hsl(158 64% 52% / 0.05) 100%)", border: "1px solid hsl(158 64% 52% / 0.2)" }}>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary/70">Цель дня</p>
+              <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-focus-mode-goal">{dailyGoal}</p>
+            </div>
 
-              <div className="space-y-3">
-                <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                  <span>Прогресс</span>
-                  <span>{dailyProgress}%</span>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="rounded-[1.25rem] p-5 flex flex-col items-center justify-center" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
+                <div className="relative w-[130px] h-[130px] flex items-center justify-center">
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r={progressRadius} fill="none" stroke="hsl(240 4% 14%)" strokeWidth="8" />
+                    <circle
+                      cx="60" cy="60" r={progressRadius} fill="none"
+                      stroke="hsl(158 64% 52%)"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={progressCircumference}
+                      strokeDashoffset={progressOffset}
+                      className="transition-all duration-700 ease-out"
+                      style={{ filter: "drop-shadow(0 0 6px hsl(158 64% 52% / 0.4))" }}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-display font-bold text-white">{dailyProgress}%</span>
+                  </div>
                 </div>
-                <div className="w-full bg-white/10 rounded-full h-2">
-                  <div
-                    className="bg-primary rounded-full h-2 transition-all duration-500"
-                    style={{ width: `${dailyProgress}%` }}
-                  />
-                </div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-3">Прогресс</p>
               </div>
 
-              <div className="flex gap-2 justify-center pt-2">
-                <button
-                  onClick={() => handleAddProgress(10)}
-                  disabled={dailyProgress >= 100}
-                  className="px-4 py-2 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
-                  data-testid="button-focus-add-10"
-                >
-                  +10%
-                </button>
-                <button
-                  onClick={() => handleAddProgress(25)}
-                  disabled={dailyProgress >= 100}
-                  className="px-4 py-2 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
-                  data-testid="button-focus-add-25"
-                >
-                  +25%
-                </button>
+              <div className="flex flex-col gap-4">
+                <div className="rounded-[1.25rem] p-5 flex-1 flex flex-col items-center justify-center" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
+                  <span className="text-3xl font-display font-bold text-white">{completedTaskCount}<span className="text-muted-foreground text-lg">/{totalTaskCount}</span></span>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-2">Задачи</p>
+                </div>
+                <div className="rounded-[1.25rem] p-5 flex-1 flex flex-col items-center justify-center" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
+                  <span className="text-3xl font-display font-bold text-white">{streak}</span>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-2">{streak === 1 ? "День" : streak < 5 ? "Дня" : "Дней"}</p>
+                </div>
               </div>
             </div>
 
-            <button
-              onClick={() => setIsFocusMode(false)}
-              className="w-full py-4 rounded-2xl border border-white/10 bg-white/5 text-white font-bold text-lg flex items-center justify-center gap-2 hover:border-primary/30 transition-all"
-              data-testid="button-exit-focus"
-            >
-              <Square className="w-4 h-4" />
-              Завершить фокус
-            </button>
+            <div className="flex gap-3">
+              <button
+                onClick={() => handleAddProgress(10)}
+                disabled={dailyProgress >= 100}
+                className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
+                style={{ background: "hsl(240 10% 10%)", border: "1px solid hsl(240 4% 18%)" }}
+                data-testid="button-focus-add-10"
+              >
+                +10%
+              </button>
+              <button
+                onClick={() => handleAddProgress(25)}
+                disabled={dailyProgress >= 100}
+                className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
+                style={{ background: "hsl(240 10% 10%)", border: "1px solid hsl(240 4% 18%)" }}
+                data-testid="button-focus-add-25"
+              >
+                +25%
+              </button>
+              <button
+                onClick={() => { handleSaveStatus("сделал", "ничего", 100); setIsFocusMode(false); }}
+                disabled={dailyProgress >= 100 && dailyStatus === "сделал"}
+                className="flex-1 py-3.5 rounded-[1rem] bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-50"
+                data-testid="button-focus-done"
+              >
+                Готово
+              </button>
+            </div>
+
+            {totalTaskCount > 0 && (
+              <div className="rounded-[1.25rem] p-5 space-y-3" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Задачи на сегодня</p>
+                <div className="space-y-2.5">
+                  {tasks.slice(0, 5).map(task => (
+                    <div key={task.id} className="flex items-center gap-3">
+                      <button
+                        onClick={() => toggleTask(task.id)}
+                        className={clsx(
+                          "flex-shrink-0 w-5 h-5 rounded-full border flex items-center justify-center transition-all",
+                          task.completed ? "bg-primary border-primary" : "border-white/20"
+                        )}
+                        data-testid={`button-focus-toggle-${task.id}`}
+                      >
+                        {task.completed && <Check className="w-3 h-3 text-primary-foreground" strokeWidth={3} />}
+                      </button>
+                      <span className={clsx(
+                        "text-sm leading-tight",
+                        task.completed ? "text-muted-foreground line-through" : "text-white/80"
+                      )}>{task.title}</span>
+                    </div>
+                  ))}
+                  {tasks.length > 5 && (
+                    <p className="text-xs text-muted-foreground pl-8">+{tasks.length - 5} ещё</p>
+                  )}
+                </div>
+              </div>
+            )}
+
           </div>
         </motion.div>
       </Layout>
