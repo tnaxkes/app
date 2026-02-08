@@ -3,11 +3,20 @@ import { useState } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, Target as TargetIcon, User, Flame } from "lucide-react";
+import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Square, AlertTriangle } from "lucide-react";
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO } from "@/data/dataClient";
+
+function getHintText(hasGoal: boolean, progress: number, status: string): string {
+  if (!hasGoal) return "Определи главный фокус на сегодня";
+  if (status === "сделал") return "Зафиксируй результат и заверши день";
+  if (progress <= 25) return "Начни с самой сложной части цели";
+  if (progress <= 75) return "Продолжай работу над целью";
+  if (progress < 100) return "Закрой цель полностью";
+  return "Зафиксируй результат и заверши день";
+}
 
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
@@ -22,38 +31,64 @@ export default function Focus() {
   const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
   const [isSelectingStatus, setIsSelectingStatus] = useState(false);
   const [isEditingGoal, setIsEditingGoal] = useState(!existingLog?.goal);
-  const stage = existingLog?.stage || 0;
-  const [dailyStage, setDailyStage] = useState(stage);
+  const [dailyProgress, setDailyProgress] = useState(existingLog?.progress ?? (existingLog?.stage || 0) * 25);
+  const [isFocusMode, setIsFocusMode] = useState(false);
+  const [isBlockerOpen, setIsBlockerOpen] = useState(false);
+  const [currentBlocker, setCurrentBlocker] = useState(existingLog?.currentBlocker || "");
 
   const streak = getStreak(todayDate);
+  const hintText = getHintText(!!dailyGoal && !isEditingGoal, dailyProgress, dailyStatus);
+
+  const persistLog = (overrides: Partial<{ goal: string; status: string; blocker: string; progress: number; currentBlocker: string }>) => {
+    const log = {
+      date: todayDate,
+      goal: overrides.goal ?? dailyGoal,
+      status: overrides.status ?? (dailyStatus || "в процессе"),
+      blocker: overrides.blocker ?? (dailyBlocker || "ничего"),
+      stage: Math.floor((overrides.progress ?? dailyProgress) / 25),
+      progress: overrides.progress ?? dailyProgress,
+      currentBlocker: overrides.currentBlocker ?? currentBlocker,
+    };
+    saveLog(log);
+    return log;
+  };
 
   const handleSaveGoal = () => {
     if (dailyGoal.trim()) {
-      saveLog({
-        date: todayDate,
-        goal: dailyGoal.trim(),
-        status: dailyStatus || 'в процессе',
-        blocker: dailyBlocker || 'ничего',
-        stage: dailyStage
-      });
+      persistLog({ goal: dailyGoal.trim() });
       setIsEditingGoal(false);
     }
   };
 
-  const handleSaveStatus = (status: string, blocker: string = 'ничего', stageVal?: number) => {
-    const finalStage = stageVal !== undefined ? stageVal : dailyStage;
-    const finalStatus = stageVal === 4 ? 'сделал' : (stageVal && stageVal > 0 ? 'частично' : status);
-    saveLog({
-      date: todayDate,
-      goal: dailyGoal,
-      status: finalStatus,
-      blocker: blocker,
-      stage: finalStage
-    });
+  const handleSaveStatus = (status: string, blocker: string = "ничего", progressVal?: number) => {
+    const finalProgress = progressVal !== undefined ? progressVal : dailyProgress;
+    const finalStatus = finalProgress >= 100 ? "сделал" : (finalProgress > 0 ? "частично" : status);
+    persistLog({ status: finalStatus, blocker, progress: finalProgress });
     setDailyStatus(finalStatus);
     setDailyBlocker(blocker);
-    setDailyStage(finalStage);
+    setDailyProgress(finalProgress);
     setIsSelectingStatus(false);
+  };
+
+  const handleAddProgress = (amount: number) => {
+    const newProgress = Math.min(100, dailyProgress + amount);
+    const newStatus = newProgress >= 100 ? "сделал" : (newProgress > 0 ? "частично" : dailyStatus);
+    setDailyProgress(newProgress);
+    setDailyStatus(newStatus);
+    persistLog({ progress: newProgress, status: newStatus });
+  };
+
+  const handleSetProgress = (val: number) => {
+    const newStatus = val >= 100 ? "сделал" : (val > 0 ? "частично" : dailyStatus);
+    setDailyProgress(val);
+    setDailyStatus(newStatus);
+    persistLog({ progress: val, status: newStatus });
+  };
+
+  const handleSelectBlocker = (blocker: string) => {
+    setCurrentBlocker(blocker);
+    persistLog({ currentBlocker: blocker });
+    setIsBlockerOpen(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -68,10 +103,77 @@ export default function Focus() {
   const completedTasks = tasks.filter(t => t.completed);
   const hasCompleted = completedTasks.length > 0;
 
+  const progressSegments = [25, 50, 75, 100];
+
+  if (isFocusMode) {
+    return (
+      <Layout title="Фокус" showHeader={false}>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="fixed inset-0 z-[90] bg-black/98 flex flex-col items-center justify-center p-6"
+        >
+          <div className="w-full max-w-[420px] space-y-8 text-center">
+            <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/20 px-4 py-2 rounded-full">
+              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="text-primary font-bold text-sm uppercase tracking-widest" data-testid="text-focus-mode-label">В фокусе</span>
+            </div>
+
+            <div className="p-8 rounded-2xl border border-white/10 bg-white/5 space-y-6">
+              <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Цель дня</h3>
+              <p className="text-3xl font-display font-bold leading-tight text-white" data-testid="text-focus-mode-goal">{dailyGoal}</p>
+
+              <div className="space-y-3">
+                <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <span>Прогресс</span>
+                  <span>{dailyProgress}%</span>
+                </div>
+                <div className="w-full bg-white/10 rounded-full h-2">
+                  <div
+                    className="bg-primary rounded-full h-2 transition-all duration-500"
+                    style={{ width: `${dailyProgress}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 justify-center pt-2">
+                <button
+                  onClick={() => handleAddProgress(10)}
+                  disabled={dailyProgress >= 100}
+                  className="px-4 py-2 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
+                  data-testid="button-focus-add-10"
+                >
+                  +10%
+                </button>
+                <button
+                  onClick={() => handleAddProgress(25)}
+                  disabled={dailyProgress >= 100}
+                  className="px-4 py-2 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
+                  data-testid="button-focus-add-25"
+                >
+                  +25%
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setIsFocusMode(false)}
+              className="w-full py-4 rounded-2xl border border-white/10 bg-white/5 text-white font-bold text-lg flex items-center justify-center gap-2 hover:border-primary/30 transition-all"
+              data-testid="button-exit-focus"
+            >
+              <Square className="w-4 h-4" />
+              Завершить фокус
+            </button>
+          </div>
+        </motion.div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout title="Фокус" showHeader={false}>
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6">
-        <header className="mb-12 relative">
+        <header className="mb-8 relative">
           <div className="flex items-center justify-between mb-2">
             <h1 className="text-5xl font-display font-bold text-white">Фокус</h1>
             <Link href="/profile">
@@ -80,16 +182,17 @@ export default function Focus() {
               </button>
             </Link>
           </div>
-          
+
           <div className="w-full">
             {streak > 0 && (
-              <div className="mb-8">
+              <div className="mb-4">
                 <div className="inline-flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
                   <Flame className="w-3.5 h-3.5 text-primary" />
                   <span className="text-primary font-bold text-sm tracking-tighter uppercase" data-testid="text-streak">Серия: {streak} {streak === 1 ? "день" : streak < 5 ? "дня" : "дней"}</span>
                 </div>
               </div>
             )}
+            <p className="text-muted-foreground text-sm" data-testid="text-hint">{hintText}</p>
           </div>
         </header>
 
@@ -102,8 +205,8 @@ export default function Focus() {
                 value={dailyGoal}
                 onChange={(e) => {
                   setDailyGoal(e.target.value);
-                  e.target.style.height = 'auto';
-                  e.target.style.height = e.target.scrollHeight + 'px';
+                  e.target.style.height = "auto";
+                  e.target.style.height = e.target.scrollHeight + "px";
                 }}
                 placeholder="Что сегодня главное?"
                 className="w-full bg-white/5 border border-white/10 p-6 rounded-2xl focus:outline-none focus:border-primary transition-colors text-2xl font-display font-bold resize-none min-h-[100px] text-white placeholder:text-muted-foreground/20"
@@ -121,14 +224,14 @@ export default function Focus() {
             </div>
           ) : (
             <div className="space-y-4">
-              <motion.div 
+              <motion.div
                 layoutId="daily-goal-card"
                 onClick={() => setIsSelectingStatus(true)}
                 className={clsx(
                   "p-8 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group",
-                  dailyStatus === 'сделал' ? "bg-primary/10 border-primary/30" : 
-                  dailyStatus === 'частично' ? "bg-yellow-500/10 border-yellow-500/30" :
-                  dailyStatus === 'не сделал' ? "bg-destructive/10 border-destructive/30" :
+                  dailyStatus === "сделал" ? "bg-primary/10 border-primary/30" :
+                  dailyStatus === "частично" ? "bg-yellow-500/10 border-yellow-500/30" :
+                  dailyStatus === "не сделал" ? "bg-destructive/10 border-destructive/30" :
                   "bg-white/5 border-white/10 hover:border-primary/40"
                 )}
                 data-testid="card-daily-goal"
@@ -136,20 +239,20 @@ export default function Focus() {
                 <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity">
                   <TargetIcon className="w-16 h-16 text-white" />
                 </div>
-                
+
                 <h3 className={clsx(
                   "text-[10px] font-bold uppercase tracking-[0.2em] mb-4",
-                  dailyStatus === 'сделал' ? "text-primary" : 
-                  dailyStatus === 'частично' ? "text-yellow-500" :
-                  dailyStatus === 'не сделал' ? "text-destructive" :
+                  dailyStatus === "сделал" ? "text-primary" :
+                  dailyStatus === "частично" ? "text-yellow-500" :
+                  dailyStatus === "не сделал" ? "text-destructive" :
                   "text-muted-foreground"
                 )}>
                   Цель дня
                 </h3>
-                
+
                 <p className={clsx(
                   "text-3xl font-display font-bold leading-tight transition-all",
-                  dailyStatus === 'сделал' ? "text-primary/90" : "text-white"
+                  dailyStatus === "сделал" ? "text-primary/90" : "text-white"
                 )} data-testid="text-daily-goal">
                   {dailyGoal}
                 </p>
@@ -157,71 +260,99 @@ export default function Focus() {
                 <div className="mt-8 space-y-3">
                   <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                     <span>Прогресс</span>
-                    <span>{dailyStage * 25}%</span>
+                    <span>{dailyProgress}%</span>
                   </div>
                   <div className="flex gap-1.5 h-1.5">
-                    {[1, 2, 3, 4].map((s) => (
-                      <div 
-                        key={s}
+                    {progressSegments.map((threshold) => (
+                      <div
+                        key={threshold}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleSaveStatus(dailyStatus || 'в процессе', dailyBlocker, s);
+                          handleSetProgress(threshold);
                         }}
                         className={clsx(
                           "flex-1 rounded-full transition-all duration-300 cursor-pointer hover:scale-y-150",
-                          s <= dailyStage ? "bg-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]" : "bg-white/10"
+                          dailyProgress >= threshold ? "bg-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]" : "bg-white/10"
                         )}
-                        data-testid={`progress-stage-${s}`}
+                        data-testid={`progress-stage-${threshold}`}
                       />
                     ))}
                   </div>
                 </div>
 
-                {dailyStatus && dailyStatus !== 'в процессе' && (
+                {dailyStatus && dailyStatus !== "в процессе" && (
                   <div className="mt-6 flex items-center gap-3">
                     <span className={clsx(
                       "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border",
-                      dailyStatus === 'сделал' ? "bg-primary/20 border-primary/30 text-primary" :
-                      dailyStatus === 'частично' ? "bg-yellow-500/20 border-yellow-500/30 text-yellow-500" :
+                      dailyStatus === "сделал" ? "bg-primary/20 border-primary/30 text-primary" :
+                      dailyStatus === "частично" ? "bg-yellow-500/20 border-yellow-500/30 text-yellow-500" :
                       "bg-destructive/20 border-destructive/30 text-destructive"
                     )} data-testid="text-daily-status">
                       {dailyStatus}
                     </span>
-                    {dailyBlocker && dailyBlocker !== 'ничего' && (
+                    {dailyBlocker && dailyBlocker !== "ничего" && (
                       <span className="text-muted-foreground text-[10px] uppercase tracking-widest opacity-60">• {dailyBlocker}</span>
                     )}
                   </div>
                 )}
-                
-                {(!dailyStatus || dailyStatus === 'в процессе') && (
+
+                {(!dailyStatus || dailyStatus === "в процессе") && (
                   <p className="mt-6 text-xs text-muted-foreground uppercase tracking-widest opacity-40">Нажми, чтобы отметить выполнение</p>
                 )}
               </motion.div>
-              
-              <button 
-                onClick={() => setIsEditingGoal(true)}
-                className="text-xs text-muted-foreground hover:text-white transition-colors underline underline-offset-4 px-2"
-                data-testid="button-edit-goal"
-              >
-                Изменить текст цели
-              </button>
+
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex gap-1.5">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleAddProgress(10); }}
+                    disabled={dailyProgress >= 100}
+                    className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
+                    data-testid="button-add-10"
+                  >
+                    +10%
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleAddProgress(25); }}
+                    disabled={dailyProgress >= 100}
+                    className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground hover:text-primary hover:border-primary/30 transition-all disabled:opacity-30"
+                    data-testid="button-add-25"
+                  >
+                    +25%
+                  </button>
+                </div>
+                <button
+                  onClick={() => setIsFocusMode(true)}
+                  className="px-3 py-1.5 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold flex items-center gap-1.5 hover:bg-primary/20 transition-all"
+                  data-testid="button-enter-focus"
+                >
+                  <Play className="w-3 h-3" />
+                  В фокусе
+                </button>
+                <button
+                  onClick={() => setIsEditingGoal(true)}
+                  className="text-xs text-muted-foreground hover:text-white transition-colors underline underline-offset-4"
+                  data-testid="button-edit-goal"
+                >
+                  Изменить цель
+                </button>
+              </div>
             </div>
           )}
         </section>
 
         <AnimatePresence>
           {isSelectingStatus && (
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-center justify-center p-6"
               onClick={() => setIsSelectingStatus(false)}
             >
-              <motion.div 
+              <motion.div
                 initial={{ scale: 0.9, y: 20 }}
                 animate={{ scale: 1, y: 0 }}
-                className="w-full max-w-[420px] glass-panel p-8 rounded-3xl border-white/10 space-y-8"
+                className="w-full max-w-[420px] glass-panel p-8 rounded-3xl border-white/10 space-y-8 max-h-[90vh] overflow-y-auto"
                 onClick={e => e.stopPropagation()}
               >
                 <div className="text-center space-y-2">
@@ -231,29 +362,31 @@ export default function Focus() {
 
                 <div className="grid grid-cols-1 gap-4">
                   <button
-                    onClick={() => handleSaveStatus('сделал')}
+                    onClick={() => handleSaveStatus("сделал", "ничего", 100)}
                     className="p-8 rounded-2xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-2xl transition-all shadow-lg shadow-primary/5"
                     data-testid="button-status-done"
                   >
                     Сделал
                   </button>
-                  
+
                   <div className="space-y-6 pt-6 border-t border-white/5">
                     <div className="space-y-4">
                       <div className="flex justify-between items-center px-2">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Стадия выполнения</span>
-                        <span className="text-primary font-bold">{dailyStage * 25}%</span>
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Прогресс</span>
+                        <span className="text-primary font-bold">{dailyProgress}%</span>
                       </div>
                       <div className="flex gap-2 h-3">
-                        {[1, 2, 3, 4].map((s) => (
-                          <button 
-                            key={s}
-                            onClick={() => setDailyStage(s)}
+                        {progressSegments.map((threshold) => (
+                          <button
+                            key={threshold}
+                            onClick={() => {
+                              setDailyProgress(threshold);
+                            }}
                             className={clsx(
                               "flex-1 rounded-lg transition-all",
-                              s <= dailyStage ? "bg-primary" : "bg-white/10"
+                              dailyProgress >= threshold ? "bg-primary" : "bg-white/10"
                             )}
-                            data-testid={`button-stage-${s}`}
+                            data-testid={`button-stage-${threshold}`}
                           />
                         ))}
                       </div>
@@ -261,18 +394,18 @@ export default function Focus() {
 
                     <div className="space-y-4">
                       <button
-                        onClick={() => handleSaveStatus('частично', dailyBlocker, dailyStage)}
+                        onClick={() => handleSaveStatus("частично", dailyBlocker, dailyProgress)}
                         className="w-full p-6 rounded-2xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-500 font-bold text-xl"
                         data-testid="button-status-partial"
                       >
                         Частично
                       </button>
                       <div className="grid grid-cols-2 gap-2">
-                        {['усталость', 'прокрастинация', 'чужие задачи', 'другое'].map(blocker => (
+                        {["усталость", "прокрастинация", "чужие задачи", "другое"].map(blocker => (
                           <button
                             key={blocker}
-                            onClick={() => handleSaveStatus('частично', blocker)}
-                            className="p-4 rounded-xl border border-white/10 hover:border-yellow-500/40 hover:text-white text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
+                            onClick={() => handleSaveStatus("частично", blocker, dailyProgress)}
+                            className="p-4 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
                             data-testid={`button-blocker-partial-${blocker}`}
                           >
                             {blocker}
@@ -283,18 +416,18 @@ export default function Focus() {
 
                     <div className="space-y-4">
                       <button
-                        onClick={() => {}} 
-                        className="w-full p-6 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive font-bold text-xl pointer-events-none"
+                        onClick={() => handleSaveStatus("не сделал", "ничего", 0)}
+                        className="w-full p-6 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive font-bold text-xl transition-all"
                         data-testid="button-status-failed"
                       >
                         Не сделал
                       </button>
                       <div className="grid grid-cols-2 gap-2">
-                        {['усталость', 'прокрастинация', 'чужие задачи', 'другое'].map(blocker => (
+                        {["усталость", "прокрастинация", "чужие задачи", "другое"].map(blocker => (
                           <button
                             key={blocker}
-                            onClick={() => handleSaveStatus('не сделал', blocker)}
-                            className="p-4 rounded-xl border border-white/10 hover:border-destructive/40 hover:text-white text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
+                            onClick={() => handleSaveStatus("не сделал", blocker, 0)}
+                            className="p-4 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
                             data-testid={`button-blocker-failed-${blocker}`}
                           >
                             {blocker}
@@ -305,7 +438,7 @@ export default function Focus() {
                   </div>
                 </div>
 
-                <button 
+                <button
                   onClick={() => setIsSelectingStatus(false)}
                   className="w-full py-4 text-muted-foreground hover:text-white transition-colors text-sm uppercase tracking-widest font-bold pt-4"
                   data-testid="button-close-status"
@@ -320,7 +453,17 @@ export default function Focus() {
         <div className="h-px bg-white/5 my-12" />
 
         <section className="mb-8">
-          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Задачи</h3>
+          <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+            <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
+            <button
+              onClick={() => setIsBlockerOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground hover:text-yellow-500 hover:border-yellow-500/30 transition-all"
+              data-testid="button-open-blocker"
+            >
+              <AlertTriangle className="w-3 h-3" />
+              {currentBlocker ? currentBlocker : "Что мешает?"}
+            </button>
+          </div>
           <form onSubmit={handleSubmit} className="mb-8 relative">
             <input
               value={input}
@@ -353,21 +496,21 @@ export default function Focus() {
               )}
 
               {activeTasks.map((task) => (
-                <TaskItem 
-                  key={task.id} 
-                  task={task} 
-                  onToggle={() => toggleTask(task.id)} 
-                  onDelete={() => deleteTask(task.id)} 
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  onToggle={() => toggleTask(task.id)}
+                  onDelete={() => deleteTask(task.id)}
                 />
               ))}
-              
+
               {hasCompleted && (
                 <motion.div key="completed-section" layout className="pt-4 border-t border-white/5">
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
                       Завершено ({completedTasks.length})
                     </h3>
-                    <button 
+                    <button
                       onClick={clearCompleted}
                       className="text-xs text-muted-foreground hover:text-destructive transition-colors"
                       data-testid="button-clear-completed"
@@ -375,13 +518,13 @@ export default function Focus() {
                       Очистить
                     </button>
                   </div>
-                  
+
                   {completedTasks.map((task) => (
-                    <TaskItem 
-                      key={task.id} 
-                      task={task} 
-                      onToggle={() => toggleTask(task.id)} 
-                      onDelete={() => deleteTask(task.id)} 
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      onToggle={() => toggleTask(task.id)}
+                      onDelete={() => deleteTask(task.id)}
                     />
                   ))}
                 </motion.div>
@@ -389,12 +532,58 @@ export default function Focus() {
             </AnimatePresence>
           </div>
         </section>
+
+        <AnimatePresence>
+          {isBlockerOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-end justify-center p-6"
+              onClick={() => setIsBlockerOpen(false)}
+            >
+              <motion.div
+                initial={{ y: 100, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 100, opacity: 0 }}
+                className="w-full max-w-[420px] glass-panel p-6 rounded-3xl border-white/10 space-y-4 mb-6"
+                onClick={e => e.stopPropagation()}
+              >
+                <h3 className="text-lg font-display font-bold text-white text-center">Что мешает сейчас?</h3>
+                <div className="space-y-2">
+                  {["усталость", "отвлечения", "сложность задачи", "нет ясности", "прокрастинация"].map(blocker => (
+                    <button
+                      key={blocker}
+                      onClick={() => handleSelectBlocker(blocker)}
+                      className={clsx(
+                        "w-full p-4 rounded-xl border text-sm font-bold uppercase tracking-widest transition-all text-left",
+                        currentBlocker === blocker
+                          ? "border-yellow-500/40 bg-yellow-500/10 text-yellow-500"
+                          : "border-white/10 text-muted-foreground hover:border-yellow-500/30 hover:text-white"
+                      )}
+                      data-testid={`button-current-blocker-${blocker}`}
+                    >
+                      {blocker}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setIsBlockerOpen(false)}
+                  className="w-full py-3 text-muted-foreground hover:text-white transition-colors text-sm uppercase tracking-widest font-bold"
+                  data-testid="button-close-blocker"
+                >
+                  Закрыть
+                </button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </Layout>
   );
 }
 
-const TaskItem = React.forwardRef<HTMLDivElement, { 
+const TaskItem = React.forwardRef<HTMLDivElement, {
   task: { id: number; title: string; completed: boolean };
   onToggle: () => void;
   onDelete: () => void;
@@ -418,8 +607,8 @@ const TaskItem = React.forwardRef<HTMLDivElement, {
       >
         {task.completed && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
       </button>
-      
-      <span 
+
+      <span
         className={clsx(
           "flex-1 text-lg leading-tight transition-all duration-300 pt-0.5",
           task.completed ? "text-muted-foreground line-through" : "text-foreground"
@@ -428,8 +617,8 @@ const TaskItem = React.forwardRef<HTMLDivElement, {
       >
         {task.title}
       </span>
-      
-      <button 
+
+      <button
         onClick={onDelete}
         className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive transition-all"
         data-testid={`button-delete-task-${task.id}`}

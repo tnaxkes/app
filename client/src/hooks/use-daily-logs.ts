@@ -6,6 +6,8 @@ export interface DailyLog {
   status: string;
   blocker: string;
   stage: number;
+  progress?: number;
+  currentBlocker?: string;
 }
 
 const STORAGE_KEY = "dailyLogs";
@@ -32,6 +34,7 @@ function loadLogs(): DailyLog[] {
                 status: l.status || "",
                 blocker: l.blocker || "",
                 stage: l.stage || 0,
+                progress: (l.stage || 0) * 25,
               });
             }
           }
