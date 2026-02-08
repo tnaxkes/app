@@ -1,58 +1,77 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { Task, InsertTask } from "@shared/schema";
+import { getTodayISO } from "@/data/dataClient";
 
-const STORAGE_KEY = "mvp_tasks";
+const STORAGE_KEY = "daily_tasks";
 
-export function useTasks() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+function loadTasksForDate(date: string): Task[] {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const all = JSON.parse(stored);
+      return all[date] || [];
+    }
+  } catch {}
 
-  // Load from local storage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        setTasks(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to parse tasks", e);
+  try {
+    const oldTasks = localStorage.getItem("mvp_tasks");
+    if (oldTasks) {
+      const parsed = JSON.parse(oldTasks);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const migrated: Record<string, Task[]> = { [date]: parsed };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        localStorage.removeItem("mvp_tasks");
+        return parsed;
       }
     }
-    setIsLoading(false);
-  }, []);
+  } catch {}
 
-  // Sync to local storage whenever tasks change
+  return [];
+}
+
+function saveTasksForDate(date: string, tasks: Task[]) {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    const all = stored ? JSON.parse(stored) : {};
+    all[date] = tasks;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch {}
+}
+
+export function useTasks() {
+  const todayDate = getTodayISO();
+  const [tasks, setTasks] = useState<Task[]>(() => loadTasksForDate(todayDate));
+
   useEffect(() => {
-    if (!isLoading) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-    }
-  }, [tasks, isLoading]);
+    saveTasksForDate(todayDate, tasks);
+  }, [tasks, todayDate]);
 
-  const createTask = (data: InsertTask) => {
+  const createTask = useCallback((data: InsertTask) => {
     const newTask: Task = {
-      id: Date.now(), // Simple ID generation for local storage
+      id: Date.now(),
       title: data.title,
       completed: data.completed || false,
     };
     setTasks(prev => [newTask, ...prev]);
-  };
+  }, []);
 
-  const toggleTask = (id: number) => {
-    setTasks(prev => prev.map(t => 
+  const toggleTask = useCallback((id: number) => {
+    setTasks(prev => prev.map(t =>
       t.id === id ? { ...t, completed: !t.completed } : t
     ));
-  };
+  }, []);
 
-  const deleteTask = (id: number) => {
+  const deleteTask = useCallback((id: number) => {
     setTasks(prev => prev.filter(t => t.id !== id));
-  };
+  }, []);
 
-  const clearCompleted = () => {
+  const clearCompleted = useCallback(() => {
     setTasks(prev => prev.filter(t => !t.completed));
-  };
+  }, []);
 
   return {
     tasks,
-    isLoading,
+    isLoading: false,
     createTask,
     toggleTask,
     deleteTask,
