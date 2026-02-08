@@ -1,13 +1,27 @@
 import React from "react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Square, AlertTriangle, Brain, Activity, ChevronRight } from "lucide-react";
+import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Square, Brain, Activity, ChevronRight, Circle } from "lucide-react";
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
-import { getTodayISO, getCheckin, loadCheckins } from "@/data/dataClient";
+import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals, saveFocusSession, getFocusSessionsForDay } from "@/data/dataClient";
+
+interface GoalData {
+  text: string;
+  progressPercent: number;
+}
+
+interface DayGoals {
+  main: GoalData | null;
+  secondary: GoalData | null;
+}
+
+type GoalType = "main" | "secondary" | "none";
+
+const PROGRESS_DELTAS = [-25, -10, 0, 10, 25] as const;
 
 function getRecentCheckins(todayISO: string, days: number) {
   const checkins = loadCheckins();
@@ -97,24 +111,31 @@ function generateRecommendation(todayCheckin: any, recentCheckins: { dayISO: str
       return "Обычно утром у тебя больше энергии — используй это для глубокой работы.";
   }
 
-  const defaults = [
-    "Определи одну главную задачу и начни с неё.",
-    "Сфокусируйся на 30 минут без отвлечений.",
-    "Разбей большую задачу на маленькие шаги.",
-  ];
   const hour = new Date().getHours();
   if (hour < 12) return "Утро — лучшее время для сложных задач. Используй его.";
-  if (hour < 17) return defaults[Math.floor(Math.random() * defaults.length)];
+  if (hour < 17) return "Сфокусируйся на 30 минут без отвлечений.";
   return "Вечер — заверши начатое и спланируй завтра.";
 }
 
-const STUCK_OPTIONS = [
-  { id: "tired", label: "Устал" },
-  { id: "distracted", label: "Отвлёкся" },
-  { id: "hard", label: "Сложно" },
-  { id: "unclear", label: "Неясно что делать" },
-  { id: "procrastinating", label: "Прокрастинирую" },
-];
+function clampProgress(val: number): number {
+  return Math.max(-100, Math.min(100, val));
+}
+
+function formatProgress(val: number): string {
+  if (val > 0) return `+${val}%`;
+  return `${val}%`;
+}
+
+function progressColor(val: number): string {
+  if (val >= 75) return "text-primary";
+  if (val > 0) return "text-primary/80";
+  if (val === 0) return "text-muted-foreground";
+  return "text-red-400";
+}
+
+function progressBarWidth(val: number): number {
+  return Math.abs(val);
+}
 
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
@@ -124,15 +145,19 @@ export default function Focus() {
   const todayDate = getTodayISO();
   const existingLog = getLog(todayDate);
 
-  const [dailyGoal, setDailyGoal] = useState(existingLog?.goal || "");
-  const [dailyStatus, setDailyStatus] = useState(existingLog?.status || "");
-  const [dailyBlocker, setDailyBlocker] = useState(existingLog?.blocker || "");
-  const [isSelectingStatus, setIsSelectingStatus] = useState(false);
-  const [isEditingGoal, setIsEditingGoal] = useState(!existingLog?.goal);
-  const [dailyProgress, setDailyProgress] = useState(existingLog?.progress ?? (existingLog?.stage || 0) * 25);
+  const storedGoals = getDailyGoals(todayDate) as DayGoals | null;
+
+  const [mainGoal, setMainGoal] = useState<GoalData | null>(storedGoals?.main || null);
+  const [secondaryGoal, setSecondaryGoal] = useState<GoalData | null>(storedGoals?.secondary || null);
+
+  const [editingGoalType, setEditingGoalType] = useState<"main" | "secondary" | null>(null);
+  const [editingGoalText, setEditingGoalText] = useState("");
+
   const [isFocusMode, setIsFocusMode] = useState(false);
-  const [isStuckOpen, setIsStuckOpen] = useState(false);
-  const [stuckReason, setStuckReason] = useState(existingLog?.stuckReason || "");
+  const [focusGoalType, setFocusGoalType] = useState<GoalType>("main");
+  const [focusStartTime, setFocusStartTime] = useState<number | null>(null);
+  const [showFocusEnd, setShowFocusEnd] = useState(false);
+  const [selectedDelta, setSelectedDelta] = useState<number | null>(null);
 
   const streak = getStreak(todayDate);
   const todayCheckin = getCheckin(todayDate);
@@ -140,64 +165,97 @@ export default function Focus() {
   const stateIndex = todayCheckin ? calcStateIndex(todayCheckin) : null;
   const recommendation = useMemo(() => generateRecommendation(todayCheckin, recentCheckins), [todayCheckin, recentCheckins]);
 
-  const persistLog = (overrides: Partial<{ goal: string; status: string; blocker: string; progress: number; stuckReason: string }>) => {
-    const log = {
-      date: todayDate,
-      goal: overrides.goal ?? dailyGoal,
-      status: overrides.status ?? (dailyStatus || "в процессе"),
-      blocker: overrides.blocker ?? (dailyBlocker || "ничего"),
-      stage: Math.floor((overrides.progress ?? dailyProgress) / 25),
-      progress: overrides.progress ?? dailyProgress,
-      stuckReason: overrides.stuckReason ?? stuckReason,
-    };
-    saveLog(log);
-    return log;
-  };
+  const todaySessions = getFocusSessionsForDay(todayDate);
 
-  const handleSaveGoal = () => {
-    if (dailyGoal.trim()) {
-      persistLog({ goal: dailyGoal.trim() });
-      setIsEditingGoal(false);
+  const persistGoals = (main: GoalData | null, secondary: GoalData | null) => {
+    const goals: DayGoals = { main, secondary };
+    saveDailyGoals(todayDate, goals);
+    setMainGoal(main);
+    setSecondaryGoal(secondary);
+
+    if (main) {
+      saveLog({
+        date: todayDate,
+        goal: main.text,
+        status: main.progressPercent >= 100 ? "сделал" : (main.progressPercent > 0 ? "частично" : "в процессе"),
+        blocker: "",
+        stage: Math.floor(Math.max(0, main.progressPercent) / 25),
+        progress: main.progressPercent,
+      });
     }
   };
 
-  const handleSaveStatus = (status: string, blocker: string = "ничего", progressVal?: number) => {
-    const finalProgress = progressVal !== undefined ? progressVal : dailyProgress;
-    const finalStatus = finalProgress >= 100 ? "сделал" : (finalProgress > 0 ? "частично" : status);
-    persistLog({ status: finalStatus, blocker, progress: finalProgress });
-    setDailyStatus(finalStatus);
-    setDailyBlocker(blocker);
-    setDailyProgress(finalProgress);
-    setIsSelectingStatus(false);
+  const handleStartEditing = (type: "main" | "secondary") => {
+    const existing = type === "main" ? mainGoal : secondaryGoal;
+    setEditingGoalType(type);
+    setEditingGoalText(existing?.text || "");
   };
 
-  const handleAddProgress = (amount: number) => {
-    const newProgress = Math.min(100, dailyProgress + amount);
-    const newStatus = newProgress >= 100 ? "сделал" : (newProgress > 0 ? "частично" : dailyStatus);
-    setDailyProgress(newProgress);
-    setDailyStatus(newStatus);
-    persistLog({ progress: newProgress, status: newStatus });
+  const handleSaveGoalText = () => {
+    if (!editingGoalType || !editingGoalText.trim()) return;
+    const goalData: GoalData = {
+      text: editingGoalText.trim(),
+      progressPercent: (editingGoalType === "main" ? mainGoal?.progressPercent : secondaryGoal?.progressPercent) ?? 0,
+    };
+    if (editingGoalType === "main") {
+      persistGoals(goalData, secondaryGoal);
+    } else {
+      persistGoals(mainGoal, goalData);
+    }
+    setEditingGoalType(null);
+    setEditingGoalText("");
   };
 
-  const handleSubtractProgress = (amount: number) => {
-    const newProgress = Math.max(0, dailyProgress - amount);
-    const newStatus = newProgress >= 100 ? "сделал" : (newProgress > 0 ? "частично" : "в процессе");
-    setDailyProgress(newProgress);
-    setDailyStatus(newStatus);
-    persistLog({ progress: newProgress, status: newStatus });
+  const handleAdjustProgress = (type: "main" | "secondary", delta: number) => {
+    if (type === "main" && mainGoal) {
+      const updated = { ...mainGoal, progressPercent: clampProgress(mainGoal.progressPercent + delta) };
+      persistGoals(updated, secondaryGoal);
+    } else if (type === "secondary" && secondaryGoal) {
+      const updated = { ...secondaryGoal, progressPercent: clampProgress(secondaryGoal.progressPercent + delta) };
+      persistGoals(mainGoal, updated);
+    }
   };
 
-  const handleSetProgress = (val: number) => {
-    const newStatus = val >= 100 ? "сделал" : (val > 0 ? "частично" : dailyStatus);
-    setDailyProgress(val);
-    setDailyStatus(newStatus);
-    persistLog({ progress: val, status: newStatus });
+  const handleStartFocus = (goalType: GoalType) => {
+    setFocusGoalType(goalType);
+    setFocusStartTime(Date.now());
+    setShowFocusEnd(false);
+    setSelectedDelta(null);
+    setIsFocusMode(true);
   };
 
-  const handleSelectStuck = (reason: string) => {
-    setStuckReason(reason);
-    persistLog({ stuckReason: reason });
-    setIsStuckOpen(false);
+  const handleEndFocus = () => {
+    setShowFocusEnd(true);
+  };
+
+  const handleCompleteFocusSession = () => {
+    const delta = selectedDelta ?? 0;
+    const endTime = Date.now();
+    const durationMin = focusStartTime ? Math.round((endTime - focusStartTime) / 60000) : 0;
+
+    const session = {
+      id: `fs_${Date.now()}`,
+      date: todayDate,
+      start: focusStartTime,
+      end: endTime,
+      durationMin,
+      goalType: focusGoalType,
+      progressDeltaPercent: delta,
+    };
+    saveFocusSession(session);
+
+    if (focusGoalType === "main" && mainGoal) {
+      const updated = { ...mainGoal, progressPercent: clampProgress(mainGoal.progressPercent + delta) };
+      persistGoals(updated, secondaryGoal);
+    } else if (focusGoalType === "secondary" && secondaryGoal) {
+      const updated = { ...secondaryGoal, progressPercent: clampProgress(secondaryGoal.progressPercent + delta) };
+      persistGoals(mainGoal, updated);
+    }
+
+    setIsFocusMode(false);
+    setShowFocusEnd(false);
+    setSelectedDelta(null);
+    setFocusStartTime(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -212,14 +270,10 @@ export default function Focus() {
   const completedTasks = tasks.filter(t => t.completed);
   const hasCompleted = completedTasks.length > 0;
 
-  const progressSegments = [25, 50, 75, 100];
-
-  const progressRadius = 54;
-  const progressCircumference = 2 * Math.PI * progressRadius;
-  const progressOffset = progressCircumference - (dailyProgress / 100) * progressCircumference;
-
   const completedTaskCount = tasks.filter(t => t.completed).length;
   const totalTaskCount = tasks.length;
+
+  const focusLinkedGoal = focusGoalType === "main" ? mainGoal : focusGoalType === "secondary" ? secondaryGoal : null;
 
   if (isFocusMode) {
     return (
@@ -238,7 +292,7 @@ export default function Focus() {
                 <span className="text-primary font-bold text-sm uppercase tracking-widest" data-testid="text-focus-mode-label">В фокусе</span>
               </div>
               <button
-                onClick={() => setIsFocusMode(false)}
+                onClick={() => { setIsFocusMode(false); setShowFocusEnd(false); }}
                 className="p-2 rounded-xl text-muted-foreground transition-colors"
                 data-testid="button-exit-focus"
               >
@@ -246,83 +300,88 @@ export default function Focus() {
               </button>
             </div>
 
-            <div className="rounded-[1.25rem] p-6 space-y-5" style={{ background: "linear-gradient(135deg, hsl(158 64% 52% / 0.15) 0%, hsl(158 64% 52% / 0.05) 100%)", border: "1px solid hsl(158 64% 52% / 0.2)" }}>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary/70">Цель дня</p>
-              <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-focus-mode-goal">{dailyGoal}</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-[1.25rem] p-5 flex flex-col items-center justify-center" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
-                <div className="relative w-[130px] h-[130px] flex items-center justify-center">
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-                    <circle cx="60" cy="60" r={progressRadius} fill="none" stroke="hsl(240 4% 14%)" strokeWidth="8" />
-                    <circle
-                      cx="60" cy="60" r={progressRadius} fill="none"
-                      stroke="hsl(158 64% 52%)"
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={progressCircumference}
-                      strokeDashoffset={progressOffset}
-                      className="transition-all duration-700 ease-out"
-                      style={{ filter: "drop-shadow(0 0 6px hsl(158 64% 52% / 0.4))" }}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-display font-bold text-white">{dailyProgress}%</span>
-                  </div>
-                </div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-3">Прогресс</p>
+            {focusLinkedGoal && (
+              <div className="rounded-[1.25rem] p-6 space-y-3" style={{ background: "linear-gradient(135deg, hsl(158 64% 52% / 0.15) 0%, hsl(158 64% 52% / 0.05) 100%)", border: "1px solid hsl(158 64% 52% / 0.2)" }}>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary/70">
+                  {focusGoalType === "main" ? "Главная цель" : "Второстепенная цель"}
+                </p>
+                <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-focus-mode-goal">{focusLinkedGoal.text}</p>
+                <p className={clsx("text-lg font-bold", progressColor(focusLinkedGoal.progressPercent))} data-testid="text-focus-goal-progress">
+                  {formatProgress(focusLinkedGoal.progressPercent)}
+                </p>
               </div>
+            )}
 
-              <div className="flex flex-col gap-4">
-                <div className="rounded-[1.25rem] p-5 flex-1 flex flex-col items-center justify-center" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
-                  <span className="text-3xl font-display font-bold text-white">{completedTaskCount}<span className="text-muted-foreground text-lg">/{totalTaskCount}</span></span>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-2">Задачи</p>
-                </div>
-                <div className="rounded-[1.25rem] p-5 flex-1 flex flex-col items-center justify-center" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
-                  <span className="text-3xl font-display font-bold text-white">{streak}</span>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-2">{streak === 1 ? "День" : streak < 5 ? "Дня" : "Дней"}</p>
-                </div>
+            {!focusLinkedGoal && (
+              <div className="rounded-[1.25rem] p-6" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground mb-2">Без цели</p>
+                <p className="text-lg text-white/70">Свободный фокус</p>
               </div>
+            )}
+
+            <div className="flex gap-2">
+              {(["main", "secondary", "none"] as GoalType[]).map(gt => {
+                const label = gt === "main" ? "Главная" : gt === "secondary" ? "Второст." : "Без цели";
+                const available = gt === "main" ? !!mainGoal : gt === "secondary" ? !!secondaryGoal : true;
+                if (!available && gt !== "none") return null;
+                return (
+                  <button
+                    key={gt}
+                    onClick={() => setFocusGoalType(gt)}
+                    className={clsx(
+                      "flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest transition-all",
+                      focusGoalType === gt
+                        ? "bg-primary/20 text-primary border border-primary/30"
+                        : "text-muted-foreground border border-white/10"
+                    )}
+                    data-testid={`button-focus-link-${gt}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex gap-3">
+            {!showFocusEnd ? (
               <button
-                onClick={() => handleSubtractProgress(10)}
-                disabled={dailyProgress <= 0}
-                className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
-                style={{ background: "hsl(240 10% 10%)", border: "1px solid hsl(240 4% 18%)" }}
-                data-testid="button-focus-sub-10"
+                onClick={handleEndFocus}
+                className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+                data-testid="button-focus-done"
               >
-                −10%
+                Завершить сессию
               </button>
-              <button
-                onClick={() => handleAddProgress(10)}
-                disabled={dailyProgress >= 100}
-                className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
-                style={{ background: "hsl(240 10% 10%)", border: "1px solid hsl(240 4% 18%)" }}
-                data-testid="button-focus-add-10"
-              >
-                +10%
-              </button>
-              <button
-                onClick={() => handleAddProgress(25)}
-                disabled={dailyProgress >= 100}
-                className="flex-1 py-3.5 rounded-[1rem] text-sm font-bold text-white transition-all disabled:opacity-30"
-                style={{ background: "hsl(240 10% 10%)", border: "1px solid hsl(240 4% 18%)" }}
-                data-testid="button-focus-add-25"
-              >
-                +25%
-              </button>
-            </div>
-
-            <button
-              onClick={() => { handleSaveStatus(dailyProgress >= 100 ? "сделал" : (dailyProgress > 0 ? "частично" : "в процессе"), "ничего", dailyProgress); setIsFocusMode(false); }}
-              className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-              data-testid="button-focus-done"
-            >
-              Готово
-            </button>
+            ) : (
+              <div className="rounded-[1.25rem] p-6 space-y-5" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
+                <p className="text-sm font-bold text-white text-center">Как продвинулся?</p>
+                <div className="flex gap-2">
+                  {PROGRESS_DELTAS.map(d => (
+                    <button
+                      key={d}
+                      onClick={() => setSelectedDelta(d)}
+                      className={clsx(
+                        "flex-1 py-3 rounded-xl text-sm font-bold transition-all",
+                        selectedDelta === d
+                          ? d > 0 ? "bg-primary/20 text-primary border border-primary/30"
+                            : d < 0 ? "bg-red-500/20 text-red-400 border border-red-500/30"
+                            : "bg-white/10 text-white border border-white/20"
+                          : "text-muted-foreground border border-white/10"
+                      )}
+                      data-testid={`button-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
+                    >
+                      {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={handleCompleteFocusSession}
+                  disabled={selectedDelta === null}
+                  className="w-full py-4 rounded-[1rem] bg-primary text-primary-foreground text-base font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] disabled:opacity-40"
+                  data-testid="button-confirm-session"
+                >
+                  Сохранить
+                </button>
+              </div>
+            )}
 
             {totalTaskCount > 0 && (
               <div className="rounded-[1.25rem] p-5 space-y-3" style={{ background: "hsl(240 10% 8%)", border: "1px solid hsl(240 4% 16%)" }}>
@@ -417,306 +476,100 @@ export default function Focus() {
           )}
         </section>
 
-        {/* 4. FOCUS / GOAL */}
-        <section className="mb-8">
-          {isEditingGoal ? (
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Фокус дня</h3>
-              <textarea
-                autoFocus
-                value={dailyGoal}
-                onChange={(e) => {
-                  setDailyGoal(e.target.value);
-                  e.target.style.height = "auto";
-                  e.target.style.height = e.target.scrollHeight + "px";
-                }}
-                placeholder="Что сегодня главное?"
-                className="w-full bg-white/5 border border-white/10 p-6 rounded-2xl focus:outline-none focus:border-primary transition-colors text-2xl font-display font-bold resize-none min-h-[100px] text-white placeholder:text-muted-foreground/20"
-                rows={1}
-                data-testid="input-daily-goal"
-              />
-              <button
-                onClick={handleSaveGoal}
-                disabled={!dailyGoal.trim()}
-                className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-2 disabled:opacity-50 disabled:grayscale transition-all"
-                data-testid="button-save-goal"
-              >
-                Закрепить цель
-              </button>
-            </div>
-          ) : !dailyGoal ? (
+        {/* 4. GOALS */}
+        <section className="mb-8 space-y-4">
+
+          {/* MAIN GOAL */}
+          {editingGoalType === "main" ? (
+            <GoalEditor
+              label="Главная цель"
+              value={editingGoalText}
+              onChange={setEditingGoalText}
+              onSave={handleSaveGoalText}
+              onCancel={() => { setEditingGoalType(null); setEditingGoalText(""); }}
+            />
+          ) : mainGoal ? (
+            <GoalCard
+              type="main"
+              label="Главная цель"
+              goal={mainGoal}
+              onEdit={() => handleStartEditing("main")}
+              onAdjust={(delta) => handleAdjustProgress("main", delta)}
+              onStartFocus={() => handleStartFocus("main")}
+            />
+          ) : (
             <motion.button
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              onClick={() => setIsEditingGoal(true)}
-              className="w-full p-8 rounded-2xl border border-dashed border-white/15 bg-white/5 text-center transition-all"
-              data-testid="button-set-goal"
+              onClick={() => handleStartEditing("main")}
+              className="w-full p-6 rounded-2xl border border-dashed border-white/15 bg-white/5 text-center transition-all"
+              data-testid="button-set-main-goal"
             >
-              <div className="flex flex-col items-center gap-4">
-                <div className="w-14 h-14 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
-                  <TargetIcon className="w-7 h-7 text-primary" />
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
+                  <TargetIcon className="w-6 h-6 text-primary" />
                 </div>
                 <div>
-                  <p className="text-xl font-display font-bold text-white mb-1">Задать фокус дня</p>
-                  <p className="text-sm text-muted-foreground">Определи главную цель на сегодня</p>
+                  <p className="text-lg font-display font-bold text-white mb-0.5">Главная цель дня</p>
+                  <p className="text-xs text-muted-foreground">Определи главный фокус на сегодня</p>
                 </div>
               </div>
             </motion.button>
-          ) : dailyProgress >= 100 ? (
-            <div className="space-y-4">
-              <motion.div
-                layoutId="daily-goal-card"
-                className="p-6 rounded-2xl border border-primary/30 bg-primary/10 relative overflow-hidden"
-                data-testid="card-daily-goal"
-              >
-                <div className="absolute top-0 right-0 p-4 opacity-10">
-                  <Check className="w-12 h-12 text-primary" />
-                </div>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3 text-primary">Цель выполнена</h3>
-                <p className="text-2xl font-display font-bold leading-tight text-primary/90" data-testid="text-daily-goal">{dailyGoal}</p>
-              </motion.div>
+          )}
 
-              <button
-                onClick={() => setIsSelectingStatus(true)}
-                className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-                data-testid="button-finish-day"
-              >
-                <Check className="w-5 h-5" />
-                Завершить день
-              </button>
+          {/* SECONDARY GOAL */}
+          {editingGoalType === "secondary" ? (
+            <GoalEditor
+              label="Второстепенная цель"
+              value={editingGoalText}
+              onChange={setEditingGoalText}
+              onSave={handleSaveGoalText}
+              onCancel={() => { setEditingGoalType(null); setEditingGoalText(""); }}
+            />
+          ) : secondaryGoal ? (
+            <GoalCard
+              type="secondary"
+              label="Второстепенная цель"
+              goal={secondaryGoal}
+              onEdit={() => handleStartEditing("secondary")}
+              onAdjust={(delta) => handleAdjustProgress("secondary", delta)}
+              onStartFocus={() => handleStartFocus("secondary")}
+            />
+          ) : mainGoal ? (
+            <button
+              onClick={() => handleStartEditing("secondary")}
+              className="w-full flex items-center gap-3 p-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] text-muted-foreground transition-all"
+              data-testid="button-set-secondary-goal"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="text-sm">Добавить второстепенную цель</span>
+            </button>
+          ) : null}
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleSubtractProgress(10)}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all"
-                  data-testid="button-sub-10"
-                >
-                  −10%
-                </button>
-                <button
-                  onClick={() => setIsEditingGoal(true)}
-                  className="text-xs text-muted-foreground transition-colors underline underline-offset-4 ml-auto"
-                  data-testid="button-edit-goal"
-                >
-                  Изменить цель
-                </button>
-              </div>
-            </div>
-          ) : dailyProgress === 0 ? (
-            <div className="space-y-4">
-              <motion.div
-                layoutId="daily-goal-card"
-                className="p-6 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden"
-                data-testid="card-daily-goal"
-              >
-                <div className="absolute top-0 right-0 p-4 opacity-5">
-                  <TargetIcon className="w-12 h-12 text-white" />
-                </div>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3 text-muted-foreground">Фокус дня</h3>
-                <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
-              </motion.div>
+          {/* START FOCUS button (if at least main goal set) */}
+          {mainGoal && !editingGoalType && (
+            <button
+              onClick={() => handleStartFocus("main")}
+              className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+              data-testid="button-enter-focus"
+            >
+              <Play className="w-5 h-5" />
+              Начать фокус
+            </button>
+          )}
 
-              <button
-                onClick={() => setIsFocusMode(true)}
-                className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-                data-testid="button-enter-focus"
-              >
-                <Play className="w-5 h-5" />
-                Начать
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleAddProgress(10)}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all"
-                  data-testid="button-add-10"
-                >
-                  +10%
-                </button>
-                <button
-                  onClick={() => handleAddProgress(25)}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all"
-                  data-testid="button-add-25"
-                >
-                  +25%
-                </button>
-                <button
-                  onClick={() => setIsEditingGoal(true)}
-                  className="text-xs text-muted-foreground transition-colors underline underline-offset-4 ml-auto"
-                  data-testid="button-edit-goal"
-                >
-                  Изменить цель
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <motion.div
-                layoutId="daily-goal-card"
-                className="p-6 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden"
-                data-testid="card-daily-goal"
-              >
-                <div className="absolute top-0 right-0 p-4 opacity-5">
-                  <TargetIcon className="w-12 h-12 text-white" />
-                </div>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3 text-muted-foreground">Фокус дня</h3>
-                <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
-
-                <div className="mt-5 space-y-2">
-                  <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                    <span>Прогресс</span>
-                    <span>{dailyProgress}%</span>
-                  </div>
-                  <div className="flex gap-1.5 h-1.5">
-                    {progressSegments.map((threshold) => (
-                      <div
-                        key={threshold}
-                        onClick={() => handleSetProgress(threshold)}
-                        className={clsx(
-                          "flex-1 rounded-full transition-all duration-300 cursor-pointer hover:scale-y-150",
-                          dailyProgress >= threshold ? "bg-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]" : "bg-white/10"
-                        )}
-                        data-testid={`progress-stage-${threshold}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  onClick={() => handleSubtractProgress(10)}
-                  disabled={dailyProgress <= 0}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
-                  data-testid="button-sub-10"
-                >
-                  −10%
-                </button>
-                <button
-                  onClick={() => handleAddProgress(10)}
-                  disabled={dailyProgress >= 100}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
-                  data-testid="button-add-10"
-                >
-                  +10%
-                </button>
-                <button
-                  onClick={() => handleAddProgress(25)}
-                  disabled={dailyProgress >= 100}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
-                  data-testid="button-add-25"
-                >
-                  +25%
-                </button>
-                <button
-                  onClick={() => setIsEditingGoal(true)}
-                  className="text-xs text-muted-foreground transition-colors underline underline-offset-4 ml-auto"
-                  data-testid="button-edit-goal"
-                >
-                  Изменить
-                </button>
-              </div>
-
-              <button
-                onClick={() => setIsFocusMode(true)}
-                className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-                data-testid="button-enter-focus"
-              >
-                <Play className="w-5 h-5" />
-                Продолжить
-              </button>
+          {/* Today's sessions summary */}
+          {todaySessions.length > 0 && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Circle className="w-3 h-3" />
+              <span data-testid="text-sessions-count">Сессий сегодня: {todaySessions.length}</span>
             </div>
           )}
         </section>
 
-        {/* Status selection modal */}
-        <AnimatePresence>
-          {isSelectingStatus && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-center justify-center p-6"
-              onClick={() => setIsSelectingStatus(false)}
-            >
-              <motion.div
-                initial={{ scale: 0.9, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                className="w-full max-w-[420px] glass-panel p-8 rounded-3xl border-white/10 space-y-8 max-h-[90vh] overflow-y-auto"
-                onClick={e => e.stopPropagation()}
-              >
-                <div className="text-center space-y-2">
-                  <h3 className="text-3xl font-display font-bold text-white leading-tight">Как успехи?</h3>
-                  <p className="text-muted-foreground">Отметьте результат выполнения цели</p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4">
-                  <button
-                    onClick={() => handleSaveStatus("сделал", "ничего", 100)}
-                    className="p-8 rounded-2xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-2xl transition-all shadow-lg shadow-primary/5"
-                    data-testid="button-status-done"
-                  >
-                    Сделал
-                  </button>
-
-                  <div className="space-y-6 pt-6 border-t border-white/5">
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-center px-2">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Прогресс</span>
-                        <span className="text-primary font-bold">{dailyProgress}%</span>
-                      </div>
-                      <div className="flex gap-2 h-3">
-                        {progressSegments.map((threshold) => (
-                          <button
-                            key={threshold}
-                            onClick={() => { setDailyProgress(threshold); }}
-                            className={clsx(
-                              "flex-1 rounded-lg transition-all",
-                              dailyProgress >= threshold ? "bg-primary" : "bg-white/10"
-                            )}
-                            data-testid={`button-stage-${threshold}`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <button
-                        onClick={() => handleSaveStatus("частично", dailyBlocker, dailyProgress)}
-                        className="w-full p-6 rounded-2xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-500 font-bold text-xl"
-                        data-testid="button-status-partial"
-                      >
-                        Частично
-                      </button>
-                    </div>
-
-                    <div className="space-y-4">
-                      <button
-                        onClick={() => handleSaveStatus("не сделал", "ничего", 0)}
-                        className="w-full p-6 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive font-bold text-xl transition-all"
-                        data-testid="button-status-failed"
-                      >
-                        Не сделал
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setIsSelectingStatus(false)}
-                  className="w-full py-4 text-muted-foreground hover:text-white transition-colors text-sm uppercase tracking-widest font-bold pt-4"
-                  data-testid="button-close-status"
-                >
-                  Закрыть
-                </button>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         <div className="h-px bg-white/5 my-2" />
 
-        {/* 5. TASKS (existing tracker, preserved as-is) */}
+        {/* 5. TASKS */}
         <section className="mb-8">
           <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
             <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
@@ -792,6 +645,131 @@ export default function Focus() {
 
       </div>
     </Layout>
+  );
+}
+
+function GoalEditor({ label, value, onChange, onSave, onCancel }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em]">{label}</h3>
+      <textarea
+        autoFocus
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          e.target.style.height = "auto";
+          e.target.style.height = e.target.scrollHeight + "px";
+        }}
+        placeholder="Опиши цель..."
+        className="w-full bg-white/5 border border-white/10 p-5 rounded-2xl focus:outline-none focus:border-primary transition-colors text-xl font-display font-bold resize-none min-h-[80px] text-white placeholder:text-muted-foreground/20"
+        rows={1}
+        data-testid="input-goal-text"
+      />
+      <div className="flex gap-3">
+        <button
+          onClick={onSave}
+          disabled={!value.trim()}
+          className="flex-1 btn-primary py-3 text-base font-bold disabled:opacity-50 transition-all"
+          data-testid="button-save-goal"
+        >
+          Сохранить
+        </button>
+        <button
+          onClick={onCancel}
+          className="px-4 py-3 rounded-2xl border border-white/10 text-muted-foreground text-sm font-bold transition-all"
+          data-testid="button-cancel-goal"
+        >
+          Отмена
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function GoalCard({ type, label, goal, onEdit, onAdjust, onStartFocus }: {
+  type: "main" | "secondary";
+  label: string;
+  goal: GoalData;
+  onEdit: () => void;
+  onAdjust: (delta: number) => void;
+  onStartFocus: () => void;
+}) {
+  const p = goal.progressPercent;
+  const isPositive = p > 0;
+  const isNegative = p < 0;
+  const barPct = progressBarWidth(p);
+
+  return (
+    <div className="space-y-3" data-testid={`card-goal-${type}`}>
+      <div className="p-5 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden">
+        <div className="flex items-start justify-between gap-2 mb-1">
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">{label}</h3>
+          <button
+            onClick={onEdit}
+            className="text-[10px] text-muted-foreground/60 underline underline-offset-4 transition-colors"
+            data-testid={`button-edit-${type}-goal`}
+          >
+            Изменить
+          </button>
+        </div>
+        <p className="text-xl font-display font-bold leading-tight text-white mb-3" data-testid={`text-goal-${type}`}>{goal.text}</p>
+
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Продвижение</span>
+            <span className={clsx("text-sm font-bold", progressColor(p))} data-testid={`text-progress-${type}`}>
+              {formatProgress(p)}
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/10 relative overflow-hidden">
+            <div className="absolute inset-0 flex">
+              <div className="w-1/2" />
+              <div className="w-px bg-white/20 h-full" />
+              <div className="w-1/2" />
+            </div>
+            {isPositive && (
+              <div
+                className="absolute top-0 left-1/2 h-full rounded-r-full bg-primary transition-all duration-300"
+                style={{ width: `${barPct / 2}%` }}
+                data-testid={`bar-progress-${type}`}
+              />
+            )}
+            {isNegative && (
+              <div
+                className="absolute top-0 h-full rounded-l-full bg-red-400 transition-all duration-300"
+                style={{ width: `${barPct / 2}%`, right: "50%" }}
+                data-testid={`bar-progress-${type}`}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex gap-1.5">
+        {PROGRESS_DELTAS.map(d => (
+          <button
+            key={d}
+            onClick={() => onAdjust(d)}
+            disabled={(d < 0 && p <= -100) || (d > 0 && p >= 100)}
+            className={clsx(
+              "flex-1 py-2 rounded-xl text-[11px] font-bold transition-all disabled:opacity-30",
+              d === 0 ? "border border-white/10 text-muted-foreground" :
+              d > 0 ? "border border-primary/20 text-primary/80" :
+              "border border-red-500/20 text-red-400/80"
+            )}
+            data-testid={`button-${type}-delta-${d > 0 ? "plus" : d < 0 ? "minus" : ""}${Math.abs(d)}`}
+          >
+            {d > 0 ? `+${d}%` : d === 0 ? "0%" : `${d}%`}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
