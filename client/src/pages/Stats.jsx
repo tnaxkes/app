@@ -194,50 +194,109 @@ const formatDateFull = (iso) => {
   return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long" });
 };
 
-function ScoreRing({ value, size = 120, stroke = 8, showLabel = true }) {
+function ScoreRing({ value, size = 120, stroke = 8, showLabel = true, color }) {
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const pct = Math.min(Math.max(value || 0, 0), 100) / 100;
   const offset = circ * (1 - pct);
-  const getColor = (v) => {
-    if (v >= 70) return "hsl(158, 64%, 52%)";
-    if (v >= 45) return "hsl(158, 64%, 35%)";
-    return "hsl(0, 63%, 45%)";
+  const gradId = `ring-grad-${size}-${Math.random().toString(36).slice(2, 6)}`;
+  const glowId = `ring-glow-${size}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const getColors = (v) => {
+    if (color) return { start: color, end: color, glow: color };
+    if (v >= 70) return { start: "hsl(158, 64%, 52%)", end: "hsl(158, 80%, 65%)", glow: "hsl(158, 64%, 52%)" };
+    if (v >= 45) return { start: "hsl(158, 50%, 35%)", end: "hsl(158, 60%, 48%)", glow: "hsl(158, 50%, 40%)" };
+    return { start: "hsl(0, 63%, 45%)", end: "hsl(0, 75%, 58%)", glow: "hsl(0, 63%, 50%)" };
   };
+  const colors = getColors(value);
+
+  const tickCount = 40;
+  const ticks = [];
+  for (let i = 0; i < tickCount; i++) {
+    const angle = (i / tickCount) * 360;
+    const rad = (angle - 90) * (Math.PI / 180);
+    const tickR = r + stroke / 2 + 4;
+    const len = i % 5 === 0 ? 4 : 2;
+    const x1 = size / 2 + Math.cos(rad) * tickR;
+    const y1 = size / 2 + Math.sin(rad) * tickR;
+    const x2 = size / 2 + Math.cos(rad) * (tickR + len);
+    const y2 = size / 2 + Math.sin(rad) * (tickR + len);
+    ticks.push({ x1, y1, x2, y2, major: i % 5 === 0 });
+  }
 
   return (
     <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="transform -rotate-90">
+      <svg width={size} height={size}>
+        <defs>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={colors.start} />
+            <stop offset="100%" stopColor={colors.end} />
+          </linearGradient>
+          <filter id={glowId}>
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {size >= 100 && ticks.map((t, i) => (
+          <line
+            key={i}
+            x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2}
+            stroke={t.major ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)"}
+            strokeWidth={t.major ? 1 : 0.5}
+          />
+        ))}
+
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="rgba(255,255,255,0.04)"
+          stroke="rgba(255,255,255,0.06)"
           strokeWidth={stroke}
         />
+
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={getColor(value)}
+          stroke={`url(#${gradId})`}
           strokeWidth={stroke}
           strokeDasharray={circ}
           strokeDashoffset={offset}
           strokeLinecap="round"
-          style={{ transition: "stroke-dashoffset 0.8s ease" }}
+          filter={`url(#${glowId})`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          style={{ transition: "stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1)" }}
         />
+
+        {pct > 0.02 && (
+          <circle
+            cx={size / 2 + Math.cos((-90 + pct * 360) * Math.PI / 180) * r}
+            cy={size / 2 + Math.sin((-90 + pct * 360) * Math.PI / 180) * r}
+            r={stroke / 2 + 1}
+            fill={colors.end}
+            opacity="0.6"
+          />
+        )}
       </svg>
       {showLabel && (
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span
-            className="text-3xl font-display font-bold text-white leading-none"
+            className="font-display font-bold text-white leading-none"
+            style={{ fontSize: size >= 100 ? `${size * 0.26}px` : `${size * 0.3}px` }}
             data-testid="text-overall-value"
           >
             {value ?? "\u2014"}
           </span>
-          <span className="text-[9px] text-muted-foreground uppercase tracking-widest mt-0.5">
+          <span
+            className="text-muted-foreground uppercase tracking-widest"
+            style={{ fontSize: size >= 100 ? "9px" : "7px", marginTop: "2px" }}
+          >
             из 100
           </span>
         </div>
@@ -400,25 +459,21 @@ function SphereCard({ meta, value, delta, onClick }) {
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="text-2xl font-display font-bold text-white leading-none">
-          {value !== null ? value : "\u2014"}
-        </span>
-        <div className="flex-1 h-2.5 bg-white/5 rounded-full overflow-hidden relative">
-          <div
-            className="h-full rounded-full transition-all duration-700"
-            style={{
-              width: `${pct}%`,
-              backgroundColor: meta.color,
-              opacity: pct >= 45 ? 1 : 0.6,
-            }}
-          />
-          {value !== null && (
-            <span
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[7px] font-bold text-white/70"
-            >
-              {pct}%
-            </span>
-          )}
+        <ScoreRing value={value} size={48} stroke={4} showLabel={false} color={meta.color} />
+        <div className="flex-1 space-y-1">
+          <span className="text-2xl font-display font-bold text-white leading-none">
+            {value !== null ? value : "\u2014"}
+          </span>
+          <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-700"
+              style={{
+                width: `${pct}%`,
+                backgroundColor: meta.color,
+                opacity: pct >= 45 ? 1 : 0.6,
+              }}
+            />
+          </div>
         </div>
       </div>
     </button>
@@ -507,7 +562,7 @@ function SphereDetailModal({ sphereId, checkins, prevCheckins, onClose }) {
         </div>
 
         <div className="flex items-center gap-4">
-          <ScoreRing value={value} size={90} stroke={7} />
+          <ScoreRing value={value} size={90} stroke={7} color={meta.color} />
           <div className="flex-1 space-y-1">
             <div className="text-3xl font-display font-bold text-white">{value ?? "\u2014"}</div>
             <div
