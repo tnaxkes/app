@@ -9,17 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals, saveFocusSession, getFocusSessionsForDay } from "@/data/dataClient";
 
-interface GoalData {
-  id: string;
-  text: string;
-  progressPercent: number;
-  notes?: string;
-  completed?: boolean;
-}
-
-interface DayGoals {
-  goals: GoalData[];
-}
+import type { GoalData, DayGoals } from "@/types/goals";
 
 const PROGRESS_DELTAS = [-25, -10, 0, 10, 25] as const;
 

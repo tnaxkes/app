@@ -6,14 +6,7 @@ import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO, getDailyGoals, saveDailyGoals } from "@/data/dataClient";
-
-interface GoalData {
-  id: string;
-  text: string;
-  progressPercent: number;
-  notes?: string;
-  completed?: boolean;
-}
+import type { GoalData } from "@/types/goals";
 
 const PROGRESS_DELTAS = [-25, -10, 0, 10, 25] as const;
 

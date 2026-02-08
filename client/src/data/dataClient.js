@@ -130,8 +130,9 @@ export const getCompletedGoalsCount = (fromISO, toISO) => {
   let count = 0;
   for (const [dayISO, dayData] of Object.entries(allGoals)) {
     if (dayISO < fromISO || dayISO > toISO) continue;
-    const goals = dayData?.goals || [];
-    count += goals.filter(g => g.completed).length;
+    if (!dayData || typeof dayData !== "object") continue;
+    const goals = Array.isArray(dayData.goals) ? dayData.goals : [];
+    count += goals.filter(g => g && g.completed).length;
   }
   return count;
 };

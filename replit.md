@@ -6,8 +6,16 @@ This is a personal productivity and fitness tracking application built for Russi
 
 The application consists of three main sections:
 - **Focus (Фокус)**: Daily goal setting and task tracking with streak system (no week cycles)
+- **Goal Detail (/goal/:id)**: Detailed view for individual goals with notes, progress adjustment, and completion
 - **Sport (Спорт)**: Workout logging with exercise tracking and progress visualization
 - **Profile (Профиль)**: User statistics and progress overview
+
+### Goal System
+- Goals support bipolar progress tracking (-100% to +100%) with ±10% and ±25% adjustment buttons
+- Clickable goal cards on Focus page navigate to /goal/:id detail page
+- Goal detail page includes notes textarea and "Цель выполнена" (Goal completed) button
+- Completed goals are hidden from Focus page but counted in Stats
+- Shared GoalData type defined in `client/src/types/goals.ts`
 
 ## User Preferences
 
