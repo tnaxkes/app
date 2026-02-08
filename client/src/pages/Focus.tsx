@@ -267,14 +267,6 @@ export default function Focus() {
               </button>
             </Link>
           </div>
-          {streak > 0 && (
-            <div className="mb-3">
-              <div className="inline-flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
-                <Flame className="w-3.5 h-3.5 text-primary" />
-                <span className="text-primary font-bold text-sm tracking-tighter uppercase" data-testid="text-streak">Серия: {streak} {streak === 1 ? "день" : streak < 5 ? "дня" : "дней"}</span>
-              </div>
-            </div>
-          )}
         </header>
 
         {/* 2. RECOMMENDATION */}
