@@ -310,40 +310,114 @@ export default function Focus() {
                 Закрепить цель
               </button>
             </div>
+          ) : !dailyGoal ? (
+            <motion.button
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              onClick={() => setIsEditingGoal(true)}
+              className="w-full p-8 rounded-2xl border border-dashed border-white/15 bg-white/5 text-center transition-all group"
+              data-testid="button-set-goal"
+            >
+              <div className="flex flex-col items-center gap-4">
+                <div className="w-14 h-14 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
+                  <TargetIcon className="w-7 h-7 text-primary" />
+                </div>
+                <div>
+                  <p className="text-xl font-display font-bold text-white mb-1">Задать фокус дня</p>
+                  <p className="text-sm text-muted-foreground">Определи главную цель на сегодня</p>
+                </div>
+              </div>
+            </motion.button>
+          ) : dailyProgress >= 100 ? (
+            <div className="space-y-4">
+              <motion.div
+                layoutId="daily-goal-card"
+                className="p-8 rounded-2xl border border-primary/30 bg-primary/10 relative overflow-hidden"
+                data-testid="card-daily-goal"
+              >
+                <div className="absolute top-0 right-0 p-6 opacity-10">
+                  <Check className="w-16 h-16 text-primary" />
+                </div>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-primary">Цель выполнена</h3>
+                <p className="text-3xl font-display font-bold leading-tight text-primary/90" data-testid="text-daily-goal">{dailyGoal}</p>
+                <div className="mt-6 flex items-center gap-3">
+                  <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border bg-primary/20 border-primary/30 text-primary" data-testid="text-daily-status">100%</span>
+                </div>
+              </motion.div>
+
+              <button
+                onClick={() => setIsSelectingStatus(true)}
+                className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+                data-testid="button-finish-day"
+              >
+                <Check className="w-5 h-5" />
+                Завершить день
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleSubtractProgress(10)}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all"
+                  data-testid="button-sub-10"
+                >
+                  −10%
+                </button>
+                <button
+                  onClick={() => setIsEditingGoal(true)}
+                  className="text-xs text-muted-foreground transition-colors underline underline-offset-4 ml-auto"
+                  data-testid="button-edit-goal"
+                >
+                  Изменить цель
+                </button>
+              </div>
+            </div>
+          ) : dailyProgress === 0 ? (
+            <div className="space-y-4">
+              <motion.div
+                layoutId="daily-goal-card"
+                className="p-8 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden"
+                data-testid="card-daily-goal"
+              >
+                <div className="absolute top-0 right-0 p-6 opacity-5">
+                  <TargetIcon className="w-16 h-16 text-white" />
+                </div>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-muted-foreground">Цель дня</h3>
+                <p className="text-3xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
+                <div className="mt-6 flex items-center gap-3 flex-wrap">
+                  <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border border-white/10 text-muted-foreground" data-testid="text-daily-status">0%</span>
+                </div>
+              </motion.div>
+
+              <button
+                onClick={() => setIsFocusMode(true)}
+                className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-lg font-bold flex items-center justify-center gap-2.5 transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+                data-testid="button-enter-focus"
+              >
+                <Play className="w-5 h-5" />
+                Начать работу
+              </button>
+
+              <button
+                onClick={() => setIsEditingGoal(true)}
+                className="text-xs text-muted-foreground transition-colors underline underline-offset-4"
+                data-testid="button-edit-goal"
+              >
+                Изменить цель
+              </button>
+            </div>
           ) : (
             <div className="space-y-4">
               <motion.div
                 layoutId="daily-goal-card"
                 onClick={() => setIsSelectingStatus(true)}
-                className={clsx(
-                  "p-8 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group",
-                  dailyStatus === "сделал" ? "bg-primary/10 border-primary/30" :
-                  dailyStatus === "частично" ? "bg-yellow-500/10 border-yellow-500/30" :
-                  dailyStatus === "не сделал" ? "bg-destructive/10 border-destructive/30" :
-                  "bg-white/5 border-white/10 hover:border-primary/40"
-                )}
+                className="p-8 rounded-2xl border border-white/10 bg-white/5 cursor-pointer relative overflow-hidden group"
                 data-testid="card-daily-goal"
               >
                 <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity">
                   <TargetIcon className="w-16 h-16 text-white" />
                 </div>
-
-                <h3 className={clsx(
-                  "text-[10px] font-bold uppercase tracking-[0.2em] mb-4",
-                  dailyStatus === "сделал" ? "text-primary" :
-                  dailyStatus === "частично" ? "text-yellow-500" :
-                  dailyStatus === "не сделал" ? "text-destructive" :
-                  "text-muted-foreground"
-                )}>
-                  Цель дня
-                </h3>
-
-                <p className={clsx(
-                  "text-3xl font-display font-bold leading-tight transition-all",
-                  dailyStatus === "сделал" ? "text-primary/90" : "text-white"
-                )} data-testid="text-daily-goal">
-                  {dailyGoal}
-                </p>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-muted-foreground">Цель дня</h3>
+                <p className="text-3xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
 
                 <div className="mt-8 space-y-3">
                   <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
@@ -368,30 +442,16 @@ export default function Focus() {
                   </div>
                 </div>
 
-                {dailyStatus && dailyStatus !== "в процессе" && (
-                  <div className="mt-6 flex items-center gap-3">
-                    <span className={clsx(
-                      "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border",
-                      dailyStatus === "сделал" ? "bg-primary/20 border-primary/30 text-primary" :
-                      dailyStatus === "частично" ? "bg-yellow-500/20 border-yellow-500/30 text-yellow-500" :
-                      "bg-destructive/20 border-destructive/30 text-destructive"
-                    )} data-testid="text-daily-status">
-                      {dailyStatus}
-                    </span>
-                    {dailyBlocker && dailyBlocker !== "ничего" && (
-                      <span className="text-muted-foreground text-[10px] uppercase tracking-widest opacity-60">• {dailyBlocker}</span>
-                    )}
+                {dailyBlocker && dailyBlocker !== "ничего" && (
+                  <div className="mt-4">
+                    <span className="text-muted-foreground text-[10px] uppercase tracking-widest opacity-60">Мешает: {dailyBlocker}</span>
                   </div>
-                )}
-
-                {(!dailyStatus || dailyStatus === "в процессе") && (
-                  <p className="mt-6 text-xs text-muted-foreground uppercase tracking-widest opacity-40">Нажми, чтобы отметить выполнение</p>
                 )}
               </motion.div>
 
               <div className="flex items-center gap-2 flex-wrap">
                 <button
-                  onClick={(e) => { e.stopPropagation(); handleSubtractProgress(10); }}
+                  onClick={() => handleSubtractProgress(10)}
                   disabled={dailyProgress <= 0}
                   className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
                   data-testid="button-sub-10"
@@ -399,7 +459,7 @@ export default function Focus() {
                   −10%
                 </button>
                 <button
-                  onClick={(e) => { e.stopPropagation(); handleAddProgress(10); }}
+                  onClick={() => handleAddProgress(10)}
                   disabled={dailyProgress >= 100}
                   className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
                   data-testid="button-add-10"
@@ -407,7 +467,7 @@ export default function Focus() {
                   +10%
                 </button>
                 <button
-                  onClick={(e) => { e.stopPropagation(); handleAddProgress(25); }}
+                  onClick={() => handleAddProgress(25)}
                   disabled={dailyProgress >= 100}
                   className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all disabled:opacity-30"
                   data-testid="button-add-25"
@@ -429,7 +489,7 @@ export default function Focus() {
                 data-testid="button-enter-focus"
               >
                 <Play className="w-5 h-5" />
-                В фокусе
+                Обновить прогресс
               </button>
             </div>
           )}
