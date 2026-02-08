@@ -778,7 +778,6 @@ export default function CheckIn() {
         <div className="space-y-8">
           <header>
             <h1 className="text-4xl font-display font-bold text-white">Тест дня</h1>
-            <p className="text-muted-foreground mt-2 text-sm uppercase tracking-widest">Версия 2.0</p>
           </header>
 
           {sections.map((section, idx) => {
