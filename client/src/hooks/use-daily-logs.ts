@@ -8,6 +8,7 @@ export interface DailyLog {
   stage: number;
   progress?: number;
   currentBlocker?: string;
+  stuckReason?: string;
 }
 
 const STORAGE_KEY = "dailyLogs";

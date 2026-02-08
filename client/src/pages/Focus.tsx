@@ -1,22 +1,120 @@
 import React from "react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Square, AlertTriangle } from "lucide-react";
+import { Check, X, Plus, Target as TargetIcon, User, Flame, Play, Square, AlertTriangle, Brain, Activity, ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
-import { getTodayISO } from "@/data/dataClient";
+import { getTodayISO, getCheckin, loadCheckins } from "@/data/dataClient";
 
-function getHintText(hasGoal: boolean, progress: number, status: string): string {
-  if (!hasGoal) return "Определи главный фокус на сегодня";
-  if (status === "сделал") return "Зафиксируй результат и заверши день";
-  if (progress <= 25) return "Начни с самой сложной части цели";
-  if (progress <= 75) return "Продолжай работу над целью";
-  if (progress < 100) return "Закрой цель полностью";
-  return "Зафиксируй результат и заверши день";
+function getRecentCheckins(todayISO: string, days: number) {
+  const checkins = loadCheckins();
+  const result: { dayISO: string; payload: any }[] = [];
+  const d = new Date(todayISO);
+  for (let i = 1; i <= days; i++) {
+    const prev = new Date(d);
+    prev.setDate(prev.getDate() - i);
+    const iso = prev.toISOString().split("T")[0];
+    if (checkins[iso]) {
+      result.push({ dayISO: iso, payload: checkins[iso] });
+    }
+  }
+  return result;
 }
+
+function gv(p: any, ...paths: string[]): number | null {
+  for (const path of paths) {
+    const parts = path.split(".");
+    let v: any = p;
+    for (const part of parts) {
+      if (v == null) break;
+      v = v[part];
+    }
+    if (typeof v === "number") return v;
+  }
+  return null;
+}
+
+function calcStateIndex(payload: any): number | null {
+  if (!payload) return null;
+  const energy = gv(payload, "energy.day", "energy.morning");
+  const mood = gv(payload, "mental.mood");
+  const focus = gv(payload, "focus.ability");
+  const sleep = gv(payload, "sleep.quality");
+  const stress = gv(payload, "mental.stress") ?? 5;
+  const vals = [energy, mood, focus, sleep, 10 - stress].filter(
+    (v) => v !== null && v !== undefined
+  ) as number[];
+  if (vals.length === 0) return null;
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  return Math.round(avg * 10);
+}
+
+function getStateLabel(index: number): { text: string; color: string } {
+  if (index >= 70) return { text: "Ресурс", color: "text-primary" };
+  if (index >= 45) return { text: "Норма", color: "text-yellow-500" };
+  return { text: "Перегруз", color: "text-red-400" };
+}
+
+function generateRecommendation(todayCheckin: any, recentCheckins: { dayISO: string; payload: any }[]): string {
+  const today = todayCheckin;
+  const recent = recentCheckins.map(c => c.payload);
+
+  if (today) {
+    const sleep = gv(today, "sleep.quality");
+    const stress = gv(today, "mental.stress");
+    const energy = gv(today, "energy.morning", "energy.day");
+
+    if (sleep !== null && sleep <= 4 && stress !== null && stress >= 7)
+      return "Сегодня лучше короткие и чёткие задачи. Не перегружай себя.";
+    if (sleep !== null && sleep <= 4)
+      return "Мало сна — сфокусируйся на 1–2 ключевых задачах.";
+    if (stress !== null && stress >= 7)
+      return "Уровень стресса высокий. Делай перерывы каждые 30 минут.";
+    if (energy !== null && energy >= 7)
+      return "Энергии много — сейчас время для самой сложной задачи.";
+    if (energy !== null && energy <= 3)
+      return "Энергия низкая. Начни с простого, чтобы войти в ритм.";
+  }
+
+  if (recent.length >= 2) {
+    const avgStress = recent.reduce((acc, p) => {
+      const s = gv(p, "mental.stress");
+      return s !== null ? { sum: acc.sum + s, count: acc.count + 1 } : acc;
+    }, { sum: 0, count: 0 });
+
+    if (avgStress.count > 0 && avgStress.sum / avgStress.count >= 7)
+      return "Последние дни были напряжёнными. Не расширяй список задач сегодня.";
+
+    const avgEnergy = recent.reduce((acc, p) => {
+      const e = gv(p, "energy.morning");
+      return e !== null ? { sum: acc.sum + e, count: acc.count + 1 } : acc;
+    }, { sum: 0, count: 0 });
+
+    if (avgEnergy.count > 0 && avgEnergy.sum / avgEnergy.count >= 7)
+      return "Обычно утром у тебя больше энергии — используй это для глубокой работы.";
+  }
+
+  const defaults = [
+    "Определи одну главную задачу и начни с неё.",
+    "Сфокусируйся на 30 минут без отвлечений.",
+    "Разбей большую задачу на маленькие шаги.",
+  ];
+  const hour = new Date().getHours();
+  if (hour < 12) return "Утро — лучшее время для сложных задач. Используй его.";
+  if (hour < 17) return defaults[Math.floor(Math.random() * defaults.length)];
+  return "Вечер — заверши начатое и спланируй завтра.";
+}
+
+const STUCK_OPTIONS = [
+  { id: "tired", label: "Устал" },
+  { id: "distracted", label: "Отвлёкся" },
+  { id: "hard", label: "Сложно" },
+  { id: "unclear", label: "Неясно что делать" },
+  { id: "procrastinating", label: "Прокрастинирую" },
+];
 
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
@@ -33,13 +131,16 @@ export default function Focus() {
   const [isEditingGoal, setIsEditingGoal] = useState(!existingLog?.goal);
   const [dailyProgress, setDailyProgress] = useState(existingLog?.progress ?? (existingLog?.stage || 0) * 25);
   const [isFocusMode, setIsFocusMode] = useState(false);
-  const [isBlockerOpen, setIsBlockerOpen] = useState(false);
-  const [currentBlocker, setCurrentBlocker] = useState(existingLog?.currentBlocker || "");
+  const [isStuckOpen, setIsStuckOpen] = useState(false);
+  const [stuckReason, setStuckReason] = useState(existingLog?.stuckReason || "");
 
   const streak = getStreak(todayDate);
-  const hintText = getHintText(!!dailyGoal && !isEditingGoal, dailyProgress, dailyStatus);
+  const todayCheckin = getCheckin(todayDate);
+  const recentCheckins = useMemo(() => getRecentCheckins(todayDate, 7), [todayDate]);
+  const stateIndex = todayCheckin ? calcStateIndex(todayCheckin) : null;
+  const recommendation = useMemo(() => generateRecommendation(todayCheckin, recentCheckins), [todayCheckin, recentCheckins]);
 
-  const persistLog = (overrides: Partial<{ goal: string; status: string; blocker: string; progress: number; currentBlocker: string }>) => {
+  const persistLog = (overrides: Partial<{ goal: string; status: string; blocker: string; progress: number; stuckReason: string }>) => {
     const log = {
       date: todayDate,
       goal: overrides.goal ?? dailyGoal,
@@ -47,7 +148,7 @@ export default function Focus() {
       blocker: overrides.blocker ?? (dailyBlocker || "ничего"),
       stage: Math.floor((overrides.progress ?? dailyProgress) / 25),
       progress: overrides.progress ?? dailyProgress,
-      currentBlocker: overrides.currentBlocker ?? currentBlocker,
+      stuckReason: overrides.stuckReason ?? stuckReason,
     };
     saveLog(log);
     return log;
@@ -93,10 +194,10 @@ export default function Focus() {
     persistLog({ progress: val, status: newStatus });
   };
 
-  const handleSelectBlocker = (blocker: string) => {
-    setCurrentBlocker(blocker);
-    persistLog({ currentBlocker: blocker });
-    setIsBlockerOpen(false);
+  const handleSelectStuck = (reason: string) => {
+    setStuckReason(reason);
+    persistLog({ stuckReason: reason });
+    setIsStuckOpen(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -261,33 +362,66 @@ export default function Focus() {
   return (
     <Layout title="Фокус" showHeader={false}>
       <div className="max-w-[420px] mx-auto px-4 pb-24 text-foreground pt-6">
-        <header className="mb-8 relative">
-          <div className="flex items-center justify-between mb-2">
-            <h1 className="text-5xl font-display font-bold text-white">Фокус</h1>
+
+        {/* 1. HEADER */}
+        <header className="mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <h1 className="text-5xl font-display font-bold text-white" data-testid="text-page-title">Фокус</h1>
             <Link href="/profile">
               <button className="w-16 h-16 rounded-[2rem] bg-white/5 border border-white/10 flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/30 transition-all shadow-2xl shadow-black/40 group" data-testid="button-profile">
                 <User className="w-8 h-8 group-hover:scale-110 transition-transform" />
               </button>
             </Link>
           </div>
-
-          <div className="w-full">
-            {streak > 0 && (
-              <div className="mb-4">
-                <div className="inline-flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
-                  <Flame className="w-3.5 h-3.5 text-primary" />
-                  <span className="text-primary font-bold text-sm tracking-tighter uppercase" data-testid="text-streak">Серия: {streak} {streak === 1 ? "день" : streak < 5 ? "дня" : "дней"}</span>
-                </div>
+          {streak > 0 && (
+            <div className="mb-3">
+              <div className="inline-flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-3 py-1 rounded-full">
+                <Flame className="w-3.5 h-3.5 text-primary" />
+                <span className="text-primary font-bold text-sm tracking-tighter uppercase" data-testid="text-streak">Серия: {streak} {streak === 1 ? "день" : streak < 5 ? "дня" : "дней"}</span>
               </div>
-            )}
-            <p className="text-muted-foreground text-sm" data-testid="text-hint">{hintText}</p>
-          </div>
+            </div>
+          )}
         </header>
 
-        <section className="mb-12">
+        {/* 2. RECOMMENDATION */}
+        <section className="mb-6">
+          <div className="flex items-start gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/5" data-testid="card-recommendation">
+            <Brain className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+            <p className="text-sm text-white/80 leading-relaxed" data-testid="text-recommendation">{recommendation}</p>
+          </div>
+        </section>
+
+        {/* 3. STATE TODAY */}
+        <section className="mb-8">
+          {stateIndex !== null ? (
+            <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/5" data-testid="card-state-today">
+              <Activity className="w-5 h-5 text-primary shrink-0" />
+              <div className="flex-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-display font-bold text-white" data-testid="text-state-index">{stateIndex}</span>
+                  <span className={clsx("text-sm font-bold uppercase tracking-widest", getStateLabel(stateIndex).color)} data-testid="text-state-label">
+                    {getStateLabel(stateIndex).text}
+                  </span>
+                </div>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-0.5">Индекс состояния</p>
+              </div>
+            </div>
+          ) : (
+            <Link href="/checkin">
+              <button className="w-full flex items-center gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/5 transition-all group" data-testid="button-take-test">
+                <Activity className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
+                <span className="text-sm text-muted-foreground group-hover:text-white transition-colors flex-1 text-left">Пройти тест дня</span>
+                <ChevronRight className="w-4 h-4 text-muted-foreground/50" />
+              </button>
+            </Link>
+          )}
+        </section>
+
+        {/* 4. FOCUS / GOAL */}
+        <section className="mb-8">
           {isEditingGoal ? (
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Цель дня</h3>
+              <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-4">Фокус дня</h3>
               <textarea
                 autoFocus
                 value={dailyGoal}
@@ -315,7 +449,7 @@ export default function Focus() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               onClick={() => setIsEditingGoal(true)}
-              className="w-full p-8 rounded-2xl border border-dashed border-white/15 bg-white/5 text-center transition-all group"
+              className="w-full p-8 rounded-2xl border border-dashed border-white/15 bg-white/5 text-center transition-all"
               data-testid="button-set-goal"
             >
               <div className="flex flex-col items-center gap-4">
@@ -332,17 +466,14 @@ export default function Focus() {
             <div className="space-y-4">
               <motion.div
                 layoutId="daily-goal-card"
-                className="p-8 rounded-2xl border border-primary/30 bg-primary/10 relative overflow-hidden"
+                className="p-6 rounded-2xl border border-primary/30 bg-primary/10 relative overflow-hidden"
                 data-testid="card-daily-goal"
               >
-                <div className="absolute top-0 right-0 p-6 opacity-10">
-                  <Check className="w-16 h-16 text-primary" />
+                <div className="absolute top-0 right-0 p-4 opacity-10">
+                  <Check className="w-12 h-12 text-primary" />
                 </div>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-primary">Цель выполнена</h3>
-                <p className="text-3xl font-display font-bold leading-tight text-primary/90" data-testid="text-daily-goal">{dailyGoal}</p>
-                <div className="mt-6 flex items-center gap-3">
-                  <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border bg-primary/20 border-primary/30 text-primary" data-testid="text-daily-status">100%</span>
-                </div>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3 text-primary">Цель выполнена</h3>
+                <p className="text-2xl font-display font-bold leading-tight text-primary/90" data-testid="text-daily-goal">{dailyGoal}</p>
               </motion.div>
 
               <button
@@ -375,17 +506,14 @@ export default function Focus() {
             <div className="space-y-4">
               <motion.div
                 layoutId="daily-goal-card"
-                className="p-8 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden"
+                className="p-6 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden"
                 data-testid="card-daily-goal"
               >
-                <div className="absolute top-0 right-0 p-6 opacity-5">
-                  <TargetIcon className="w-16 h-16 text-white" />
+                <div className="absolute top-0 right-0 p-4 opacity-5">
+                  <TargetIcon className="w-12 h-12 text-white" />
                 </div>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-muted-foreground">Цель дня</h3>
-                <p className="text-3xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
-                <div className="mt-6 flex items-center gap-3 flex-wrap">
-                  <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border border-white/10 text-muted-foreground" data-testid="text-daily-status">0%</span>
-                </div>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3 text-muted-foreground">Фокус дня</h3>
+                <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
               </motion.div>
 
               <button
@@ -394,32 +522,47 @@ export default function Focus() {
                 data-testid="button-enter-focus"
               >
                 <Play className="w-5 h-5" />
-                Начать работу
+                Начать
               </button>
 
-              <button
-                onClick={() => setIsEditingGoal(true)}
-                className="text-xs text-muted-foreground transition-colors underline underline-offset-4"
-                data-testid="button-edit-goal"
-              >
-                Изменить цель
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleAddProgress(10)}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all"
+                  data-testid="button-add-10"
+                >
+                  +10%
+                </button>
+                <button
+                  onClick={() => handleAddProgress(25)}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground transition-all"
+                  data-testid="button-add-25"
+                >
+                  +25%
+                </button>
+                <button
+                  onClick={() => setIsEditingGoal(true)}
+                  className="text-xs text-muted-foreground transition-colors underline underline-offset-4 ml-auto"
+                  data-testid="button-edit-goal"
+                >
+                  Изменить цель
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
               <motion.div
                 layoutId="daily-goal-card"
-                onClick={() => setIsSelectingStatus(true)}
-                className="p-8 rounded-2xl border border-white/10 bg-white/5 cursor-pointer relative overflow-hidden group"
+                className="p-6 rounded-2xl border border-white/10 bg-white/5 relative overflow-hidden"
                 data-testid="card-daily-goal"
               >
-                <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity">
-                  <TargetIcon className="w-16 h-16 text-white" />
+                <div className="absolute top-0 right-0 p-4 opacity-5">
+                  <TargetIcon className="w-12 h-12 text-white" />
                 </div>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-muted-foreground">Цель дня</h3>
-                <p className="text-3xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3 text-muted-foreground">Фокус дня</h3>
+                <p className="text-2xl font-display font-bold leading-tight text-white" data-testid="text-daily-goal">{dailyGoal}</p>
 
-                <div className="mt-8 space-y-3">
+                <div className="mt-5 space-y-2">
                   <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                     <span>Прогресс</span>
                     <span>{dailyProgress}%</span>
@@ -428,10 +571,7 @@ export default function Focus() {
                     {progressSegments.map((threshold) => (
                       <div
                         key={threshold}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSetProgress(threshold);
-                        }}
+                        onClick={() => handleSetProgress(threshold)}
                         className={clsx(
                           "flex-1 rounded-full transition-all duration-300 cursor-pointer hover:scale-y-150",
                           dailyProgress >= threshold ? "bg-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]" : "bg-white/10"
@@ -441,12 +581,6 @@ export default function Focus() {
                     ))}
                   </div>
                 </div>
-
-                {dailyBlocker && dailyBlocker !== "ничего" && (
-                  <div className="mt-4">
-                    <span className="text-muted-foreground text-[10px] uppercase tracking-widest opacity-60">Мешает: {dailyBlocker}</span>
-                  </div>
-                )}
               </motion.div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -489,12 +623,13 @@ export default function Focus() {
                 data-testid="button-enter-focus"
               >
                 <Play className="w-5 h-5" />
-                Обновить прогресс
+                Продолжить
               </button>
             </div>
           )}
         </section>
 
+        {/* Status selection modal */}
         <AnimatePresence>
           {isSelectingStatus && (
             <motion.div
@@ -534,9 +669,7 @@ export default function Focus() {
                         {progressSegments.map((threshold) => (
                           <button
                             key={threshold}
-                            onClick={() => {
-                              setDailyProgress(threshold);
-                            }}
+                            onClick={() => { setDailyProgress(threshold); }}
                             className={clsx(
                               "flex-1 rounded-lg transition-all",
                               dailyProgress >= threshold ? "bg-primary" : "bg-white/10"
@@ -555,18 +688,6 @@ export default function Focus() {
                       >
                         Частично
                       </button>
-                      <div className="grid grid-cols-2 gap-2">
-                        {["усталость", "прокрастинация", "чужие задачи", "другое"].map(blocker => (
-                          <button
-                            key={blocker}
-                            onClick={() => handleSaveStatus("частично", blocker, dailyProgress)}
-                            className="p-4 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
-                            data-testid={`button-blocker-partial-${blocker}`}
-                          >
-                            {blocker}
-                          </button>
-                        ))}
-                      </div>
                     </div>
 
                     <div className="space-y-4">
@@ -577,18 +698,6 @@ export default function Focus() {
                       >
                         Не сделал
                       </button>
-                      <div className="grid grid-cols-2 gap-2">
-                        {["усталость", "прокрастинация", "чужие задачи", "другое"].map(blocker => (
-                          <button
-                            key={blocker}
-                            onClick={() => handleSaveStatus("не сделал", blocker, 0)}
-                            className="p-4 rounded-xl border border-white/10 text-xs font-bold uppercase tracking-widest text-muted-foreground transition-all"
-                            data-testid={`button-blocker-failed-${blocker}`}
-                          >
-                            {blocker}
-                          </button>
-                        ))}
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -605,19 +714,12 @@ export default function Focus() {
           )}
         </AnimatePresence>
 
-        <div className="h-px bg-white/5 my-12" />
+        <div className="h-px bg-white/5 my-2" />
 
+        {/* 5. TASKS (existing tracker, preserved as-is) */}
         <section className="mb-8">
           <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
             <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Задачи</h3>
-            <button
-              onClick={() => setIsBlockerOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 text-xs font-bold text-muted-foreground hover:text-yellow-500 hover:border-yellow-500/30 transition-all"
-              data-testid="button-open-blocker"
-            >
-              <AlertTriangle className="w-3 h-3" />
-              {currentBlocker ? currentBlocker : "Что мешает?"}
-            </button>
           </div>
           <form onSubmit={handleSubmit} className="mb-8 relative">
             <input
@@ -688,14 +790,43 @@ export default function Focus() {
           </div>
         </section>
 
+        {/* 6. "I'M STUCK" BUTTON */}
+        <section className="mb-8">
+          <button
+            onClick={() => setIsStuckOpen(true)}
+            className={clsx(
+              "w-full flex items-center gap-3 p-4 rounded-2xl border transition-all text-left",
+              stuckReason
+                ? "border-yellow-500/20 bg-yellow-500/5"
+                : "border-white/5 bg-white/[0.03]"
+            )}
+            data-testid="button-open-stuck"
+          >
+            <AlertTriangle className={clsx("w-5 h-5 shrink-0", stuckReason ? "text-yellow-500" : "text-muted-foreground")} />
+            <span className={clsx("text-sm flex-1", stuckReason ? "text-yellow-500" : "text-muted-foreground")}>
+              {stuckReason ? stuckReason : "Я застрял"}
+            </span>
+            {stuckReason && (
+              <button
+                onClick={(e) => { e.stopPropagation(); setStuckReason(""); persistLog({ stuckReason: "" }); }}
+                className="p-1 text-muted-foreground hover:text-white transition-colors"
+                data-testid="button-clear-stuck"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </button>
+        </section>
+
+        {/* Stuck modal */}
         <AnimatePresence>
-          {isBlockerOpen && (
+          {isStuckOpen && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex items-end justify-center p-6"
-              onClick={() => setIsBlockerOpen(false)}
+              onClick={() => setIsStuckOpen(false)}
             >
               <motion.div
                 initial={{ y: 100, opacity: 0 }}
@@ -706,26 +837,26 @@ export default function Focus() {
               >
                 <h3 className="text-lg font-display font-bold text-white text-center">Что мешает сейчас?</h3>
                 <div className="space-y-2">
-                  {["усталость", "отвлечения", "сложность задачи", "нет ясности", "прокрастинация"].map(blocker => (
+                  {STUCK_OPTIONS.map(opt => (
                     <button
-                      key={blocker}
-                      onClick={() => handleSelectBlocker(blocker)}
+                      key={opt.id}
+                      onClick={() => handleSelectStuck(opt.label)}
                       className={clsx(
                         "w-full p-4 rounded-xl border text-sm font-bold uppercase tracking-widest transition-all text-left",
-                        currentBlocker === blocker
+                        stuckReason === opt.label
                           ? "border-yellow-500/40 bg-yellow-500/10 text-yellow-500"
-                          : "border-white/10 text-muted-foreground hover:border-yellow-500/30 hover:text-white"
+                          : "border-white/10 text-muted-foreground"
                       )}
-                      data-testid={`button-current-blocker-${blocker}`}
+                      data-testid={`button-stuck-${opt.id}`}
                     >
-                      {blocker}
+                      {opt.label}
                     </button>
                   ))}
                 </div>
                 <button
-                  onClick={() => setIsBlockerOpen(false)}
+                  onClick={() => setIsStuckOpen(false)}
                   className="w-full py-3 text-muted-foreground hover:text-white transition-colors text-sm uppercase tracking-widest font-bold"
-                  data-testid="button-close-blocker"
+                  data-testid="button-close-stuck"
                 >
                   Закрыть
                 </button>
