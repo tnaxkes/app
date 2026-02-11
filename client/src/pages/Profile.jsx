@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { clsx } from "clsx";
+import { GlowCard } from "@/components/GlowCard";
 import { Link } from "wouter";
 
 function MenuItem({ icon: Icon, iconBg, iconColor, label, right, onClick, testId }) {
@@ -171,7 +172,7 @@ export default function Profile() {
 
           <div>
             <h2 className="text-sm font-bold text-white mb-3 px-1">Основные настройки</h2>
-            <div className="rounded-2xl shimmer-card divide-y divide-white/5">
+            <GlowCard glow="blue" glowPosition="90% 30%" className="divide-y divide-white/5">
               <MenuItem
                 icon={User}
                 iconBg="hsl(217, 91%, 60%, 0.2)"
@@ -202,7 +203,7 @@ export default function Profile() {
                 label="Обратиться в поддержку"
                 testId="menu-support"
               />
-            </div>
+            </GlowCard>
           </div>
 
           <div className="space-y-1 px-1">

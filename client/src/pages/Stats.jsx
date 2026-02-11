@@ -21,12 +21,21 @@ import {
   X,
 } from "lucide-react";
 import { clsx } from "clsx";
+import { GlowCard } from "@/components/GlowCard";
 import {
   getTodayISO,
   getCheckin,
   listCheckinsInRange,
   getCompletedGoalsCount,
 } from "@/data/dataClient";
+
+const SPHERE_GLOW = {
+  productivity: "green",
+  focus: "blue",
+  sleep: "purple",
+  mental: "red",
+  body: "orange",
+};
 
 const PERIODS = [
   { id: "day", label: "День" },
@@ -421,12 +430,16 @@ function MiniLineChart({ data, color = "hsl(158, 64%, 52%)", height = 100 }) {
 function SphereCard({ meta, value, delta, onClick }) {
   const Icon = meta.icon;
   const pct = Math.min(Math.max(value || 0, 0), 100);
+  const glowVariant = SPHERE_GLOW[meta.id] || "green";
 
   return (
-    <button
-      className="rounded-2xl shimmer-card p-4 space-y-3 w-full text-left transition-all active:scale-[0.98]"
-      data-testid={`card-sphere-${meta.id}`}
+    <GlowCard
+      as="button"
+      glow={glowVariant}
+      glowPosition="85% 25%"
+      className="p-4 space-y-3 w-full text-left transition-all active:scale-[0.98]"
       onClick={onClick}
+      data-testid={`card-sphere-${meta.id}`}
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-2 min-w-0">
@@ -476,7 +489,7 @@ function SphereCard({ meta, value, delta, onClick }) {
           </div>
         </div>
       </div>
-    </button>
+    </GlowCard>
   );
 }
 
@@ -664,9 +677,16 @@ function SphereDetailModal({ sphereId, checkins, prevCheckins, onClose }) {
   );
 }
 
+const SUMMARY_GLOW_MAP = {
+  "hsl(158, 64%, 52%)": "emerald",
+  "hsl(217, 91%, 60%)": "blue",
+  "hsl(262, 83%, 58%)": "purple",
+};
+
 function SummaryCard({ icon: Icon, label, value, sub, color = "hsl(158, 64%, 52%)" }) {
+  const glowV = SUMMARY_GLOW_MAP[color] || "green";
   return (
-    <div className="rounded-2xl shimmer-card p-3.5 space-y-2 flex-1 min-w-0">
+    <GlowCard glow={glowV} glowPosition="80% 20%" className="p-3.5 space-y-2 flex-1 min-w-0">
       <div
         className="w-8 h-8 rounded-xl flex items-center justify-center"
         style={{ backgroundColor: `${color}12` }}
@@ -684,7 +704,7 @@ function SummaryCard({ icon: Icon, label, value, sub, color = "hsl(158, 64%, 52%
       {sub && (
         <span className="text-[9px] text-muted-foreground block">{sub}</span>
       )}
-    </div>
+    </GlowCard>
   );
 }
 
@@ -987,8 +1007,10 @@ export default function Stats() {
         </div>
 
         {/* Overall Index Card */}
-        <div
-          className="rounded-2xl shimmer-card p-5"
+        <GlowCard
+          glow="emerald"
+          glowPosition="50% 50%"
+          className="p-5"
           data-testid="card-overall"
         >
           {currentStats ? (
@@ -1042,7 +1064,7 @@ export default function Stats() {
               </p>
             </div>
           )}
-        </div>
+        </GlowCard>
 
         {/* Day View: no check-in empty state */}
         {isDay && !dayPayload && (
@@ -1109,15 +1131,12 @@ export default function Stats() {
 
         {/* Daily Activity Bar Chart */}
         {!isDay && barData.length > 0 && barData.some((d) => d.value > 0) && (
-          <div
-            className="rounded-2xl shimmer-card p-4 space-y-3"
-            data-testid="card-activity"
-          >
+          <GlowCard glow="blue" glowPosition="50% 80%" className="p-4 space-y-3" data-testid="card-activity">
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               Активность по дням
             </h3>
             <BarChart data={barData} height={period === "year" ? 120 : 130} />
-          </div>
+          </GlowCard>
         )}
 
         {/* Spheres Grid (non-day periods) */}
@@ -1142,10 +1161,7 @@ export default function Stats() {
 
         {/* Trend Chart */}
         {!isDay && trendData.length >= 2 && (
-          <div
-            className="rounded-2xl shimmer-card p-4 space-y-3"
-            data-testid="card-trend"
-          >
+          <GlowCard glow="purple" glowPosition="20% 80%" className="p-4 space-y-3" data-testid="card-trend-glow">
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               Динамика
             </h3>
@@ -1179,7 +1195,7 @@ export default function Stats() {
               <span>{formatDateShort(trendData[0]?.date)}</span>
               <span>{formatDateShort(trendData[trendData.length - 1]?.date)}</span>
             </div>
-          </div>
+          </GlowCard>
         )}
 
         {/* Insights */}

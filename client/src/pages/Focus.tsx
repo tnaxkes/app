@@ -8,6 +8,7 @@ import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals } from "@/data/dataClient";
+import { GlowCard } from "@/components/GlowCard";
 
 import type { GoalData, DayGoals } from "@/types/goals";
 
@@ -271,37 +272,43 @@ export default function Focus() {
 
         {/* 2. RECOMMENDATION */}
         <section className="mb-6">
-          <div className="flex items-start gap-3 p-4 rounded-2xl shimmer-card" data-testid="card-recommendation">
-            <Brain className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-            <p className="text-sm text-white/80 leading-relaxed" data-testid="text-recommendation">{recommendation}</p>
-          </div>
+          <GlowCard glow="emerald" glowPosition="0% 50%" className="p-4" data-testid="card-recommendation">
+            <div className="flex items-start gap-3">
+              <Brain className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+              <p className="text-sm text-white/80 leading-relaxed" data-testid="text-recommendation">{recommendation}</p>
+            </div>
+          </GlowCard>
         </section>
 
         {/* 3. STATE TODAY */}
         <section className="mb-8">
           {stateIndex !== null ? (
             <Link href="/stats">
-              <button className="w-full flex items-center gap-4 p-4 rounded-2xl shimmer-card transition-all group cursor-pointer" data-testid="card-state-today">
-                <Activity className="w-5 h-5 text-primary shrink-0" />
-                <div className="flex-1 text-left">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-display font-bold text-white" data-testid="text-state-index">{stateIndex}</span>
-                    <span className={clsx("text-sm font-bold uppercase tracking-widest", getStateLabel(stateIndex).color)} data-testid="text-state-label">
-                      {getStateLabel(stateIndex).text}
-                    </span>
+              <GlowCard as="button" glow="blue" glowPosition="90% 30%" className="w-full p-4 transition-all group cursor-pointer" data-testid="card-state-today">
+                <div className="flex items-center gap-4">
+                  <Activity className="w-5 h-5 text-primary shrink-0" />
+                  <div className="flex-1 text-left">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-2xl font-display font-bold text-white" data-testid="text-state-index">{stateIndex}</span>
+                      <span className={clsx("text-sm font-bold uppercase tracking-widest", getStateLabel(stateIndex).color)} data-testid="text-state-label">
+                        {getStateLabel(stateIndex).text}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-0.5">Индекс состояния</p>
                   </div>
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-0.5">Индекс состояния</p>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground/50 shrink-0" />
                 </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground/50 shrink-0" />
-              </button>
+              </GlowCard>
             </Link>
           ) : (
             <Link href="/checkin">
-              <button className="w-full flex items-center gap-3 p-4 rounded-2xl shimmer-card transition-all group" data-testid="button-take-test">
-                <Activity className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
-                <span className="text-sm text-muted-foreground group-hover:text-white transition-colors flex-1 text-left">Пройти тест дня</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground/50" />
-              </button>
+              <GlowCard as="button" glow="gray" glowPosition="80% 50%" className="w-full p-4 transition-all group" data-testid="button-take-test">
+                <div className="flex items-center gap-3">
+                  <Activity className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
+                  <span className="text-sm text-muted-foreground group-hover:text-white transition-colors flex-1 text-left">Пройти тест дня</span>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground/50" />
+                </div>
+              </GlowCard>
             </Link>
           )}
         </section>
