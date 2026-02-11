@@ -271,7 +271,7 @@ export default function Focus() {
 
         {/* 2. RECOMMENDATION */}
         <section className="mb-6">
-          <div className="flex items-start gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/5" data-testid="card-recommendation">
+          <div className="flex items-start gap-3 p-4 rounded-2xl shimmer-card" data-testid="card-recommendation">
             <Brain className="w-5 h-5 text-primary shrink-0 mt-0.5" />
             <p className="text-sm text-white/80 leading-relaxed" data-testid="text-recommendation">{recommendation}</p>
           </div>
@@ -281,7 +281,7 @@ export default function Focus() {
         <section className="mb-8">
           {stateIndex !== null ? (
             <Link href="/stats">
-              <button className="w-full flex items-center gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/5 transition-all group cursor-pointer" data-testid="card-state-today">
+              <button className="w-full flex items-center gap-4 p-4 rounded-2xl shimmer-card transition-all group cursor-pointer" data-testid="card-state-today">
                 <Activity className="w-5 h-5 text-primary shrink-0" />
                 <div className="flex-1 text-left">
                   <div className="flex items-baseline gap-2">
@@ -297,7 +297,7 @@ export default function Focus() {
             </Link>
           ) : (
             <Link href="/checkin">
-              <button className="w-full flex items-center gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/5 transition-all group" data-testid="button-take-test">
+              <button className="w-full flex items-center gap-3 p-4 rounded-2xl shimmer-card transition-all group" data-testid="button-take-test">
                 <Activity className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
                 <span className="text-sm text-muted-foreground group-hover:text-white transition-colors flex-1 text-left">Пройти тест дня</span>
                 <ChevronRight className="w-4 h-4 text-muted-foreground/50" />

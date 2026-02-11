@@ -424,7 +424,7 @@ function SphereCard({ meta, value, delta, onClick }) {
 
   return (
     <button
-      className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3 w-full text-left transition-all active:scale-[0.98]"
+      className="rounded-2xl shimmer-card p-4 space-y-3 w-full text-left transition-all active:scale-[0.98]"
       data-testid={`card-sphere-${meta.id}`}
       onClick={onClick}
     >
@@ -666,7 +666,7 @@ function SphereDetailModal({ sphereId, checkins, prevCheckins, onClose }) {
 
 function SummaryCard({ icon: Icon, label, value, sub, color = "hsl(158, 64%, 52%)" }) {
   return (
-    <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-3.5 space-y-2 flex-1 min-w-0">
+    <div className="rounded-2xl shimmer-card p-3.5 space-y-2 flex-1 min-w-0">
       <div
         className="w-8 h-8 rounded-xl flex items-center justify-center"
         style={{ backgroundColor: `${color}12` }}
@@ -988,7 +988,7 @@ export default function Stats() {
 
         {/* Overall Index Card */}
         <div
-          className="rounded-2xl border border-white/5 bg-white/[0.03] p-5"
+          className="rounded-2xl shimmer-card p-5"
           data-testid="card-overall"
         >
           {currentStats ? (
@@ -1110,7 +1110,7 @@ export default function Stats() {
         {/* Daily Activity Bar Chart */}
         {!isDay && barData.length > 0 && barData.some((d) => d.value > 0) && (
           <div
-            className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
+            className="rounded-2xl shimmer-card p-4 space-y-3"
             data-testid="card-activity"
           >
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
@@ -1143,7 +1143,7 @@ export default function Stats() {
         {/* Trend Chart */}
         {!isDay && trendData.length >= 2 && (
           <div
-            className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3"
+            className="rounded-2xl shimmer-card p-4 space-y-3"
             data-testid="card-trend"
           >
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">

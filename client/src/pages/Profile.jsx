@@ -171,7 +171,7 @@ export default function Profile() {
 
           <div>
             <h2 className="text-sm font-bold text-white mb-3 px-1">Основные настройки</h2>
-            <div className="rounded-2xl border border-white/8 bg-white/[0.03] overflow-hidden divide-y divide-white/5">
+            <div className="rounded-2xl shimmer-card divide-y divide-white/5">
               <MenuItem
                 icon={User}
                 iconBg="hsl(217, 91%, 60%, 0.2)"
