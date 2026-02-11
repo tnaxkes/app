@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
+import { GlowCard } from "@/components/GlowCard";
 
 interface ExerciseSet {
   reps: string;
@@ -151,20 +152,20 @@ function generateYearFocus(data: { longestBreak: number; noisePct: number; rhyth
 function StatCard({ icon, iconColor, iconBg, value, label, testId }: { icon: any; iconColor: string; iconBg: string; value: string | number; label: string; testId?: string }) {
   const Icon = icon;
   return (
-    <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-1.5">
+    <GlowCard glow="green" glowPosition="80% 20%" className="p-4 space-y-1.5">
       <div className={clsx("w-8 h-8 rounded-xl flex items-center justify-center", iconBg)}>
         <Icon className={clsx("w-4 h-4", iconColor)} />
       </div>
       <span className="text-2xl font-display font-bold text-white block" data-testid={testId}>{value}</span>
       <span className="text-[9px] text-muted-foreground uppercase tracking-widest block">{label}</span>
-    </div>
+    </GlowCard>
   );
 }
 
 function BarChartBlock({ data, title, testId }: { data: { label: string; value: number }[]; title: string; testId?: string }) {
   const maxVal = Math.max(...data.map(d => d.value), 1);
   return (
-    <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid={testId}>
+    <GlowCard glow="blue" glowPosition="50% 80%" className="p-4 space-y-3" data-testid={testId}>
       <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{title}</h3>
       <div className="flex items-end justify-between gap-1 px-1" style={{ height: "100px" }}>
         {data.map((d, i) => {
@@ -181,13 +182,13 @@ function BarChartBlock({ data, title, testId }: { data: { label: string; value: 
           );
         })}
       </div>
-    </div>
+    </GlowCard>
   );
 }
 
 function InsightCard({ insights, title }: { insights: string[]; title: string }) {
   return (
-    <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 space-y-2">
+    <GlowCard glow="emerald" glowPosition="10% 50%" className="p-4 space-y-2">
       <div className="flex items-center gap-2">
         <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
           <Zap className="w-3.5 h-3.5 text-primary" />
@@ -197,7 +198,7 @@ function InsightCard({ insights, title }: { insights: string[]; title: string })
       {insights.map((ins, i) => (
         <p key={i} className="text-sm text-muted-foreground leading-relaxed">{ins}</p>
       ))}
-    </div>
+    </GlowCard>
   );
 }
 
@@ -761,7 +762,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
           {analyticsPeriod === "month" && monthAnalytics && (
             <div className="space-y-4">
               {/* 1) Month Summary */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="month-summary">
+              <GlowCard glow="green" glowPosition="80% 30%" className="p-4 space-y-3" data-testid="month-summary">
                 <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Итог месяца</h3>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-xl bg-primary/[0.06] border border-primary/15 p-3 text-center space-y-1">
@@ -783,7 +784,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Дн. между трен.</span>
                   </div>
                 </div>
-              </div>
+              </GlowCard>
 
               {/* 2) Weekly Trend Chart */}
               {(() => {
@@ -816,7 +817,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                 const gradId = "trendMonth";
 
                 return (
-                  <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2" data-testid="month-trend-chart">
+                  <GlowCard glow="blue" glowPosition="50% 80%" className="p-4 space-y-2" data-testid="month-trend-chart">
                     <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд нагрузки</h3>
                     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }}>
                       <defs>
@@ -846,13 +847,13 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                         {trendDir === "up" ? "↗ рост" : trendDir === "down" ? "↘ спад" : "→ плато"}
                       </span>
                     </div>
-                  </div>
+                  </GlowCard>
                 );
               })()}
 
               {/* 3) Exercise Status */}
               {(monthAnalytics.statusCounts.progress > 0 || monthAnalytics.statusCounts.stagnation > 0 || monthAnalytics.statusCounts.regress > 0) && (
-                <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="month-exercise-status">
+                <GlowCard glow="orange" glowPosition="20% 50%" className="p-4 space-y-3" data-testid="month-exercise-status">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
                       <Activity className="w-3.5 h-3.5 text-primary" />
@@ -892,7 +893,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                       ))}
                     </div>
                   )}
-                </div>
+                </GlowCard>
               )}
 
               {/* 4) Month Conclusion */}
@@ -954,7 +955,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                 const lineColor = threeMonthAnalytics.trendDirection === "up" ? "hsl(158,64%,52%)" : threeMonthAnalytics.trendDirection === "down" ? "hsl(0,72%,60%)" : "hsl(45,93%,60%)";
 
                 return (
-                  <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2" data-testid="3m-trend-chart">
+                  <GlowCard glow="purple" glowPosition="50% 80%" className="p-4 space-y-2" data-testid="3m-trend-chart">
                     <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Тренд за 3 месяца</h3>
                     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }}>
                       <defs>
@@ -986,12 +987,12 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                          threeMonthAnalytics.trendDirection === "down" ? "↘ спад" : "→ плато"}
                       </span>
                     </div>
-                  </div>
+                  </GlowCard>
                 );
               })()}
 
               {/* 3) Stability */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="3m-stability">
+              <GlowCard glow="green" glowPosition="80% 50%" className="p-4 space-y-3" data-testid="3m-stability">
                 <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Стабильность</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
@@ -1009,11 +1010,11 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Серия без спада</span>
                   </div>
                 </div>
-              </div>
+              </GlowCard>
 
               {/* 4) Drivers */}
               {threeMonthAnalytics.drivers.length > 0 && (
-                <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 space-y-3" data-testid="3m-drivers">
+                <GlowCard glow="emerald" glowPosition="10% 30%" className="p-4 space-y-3" data-testid="3m-drivers">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
                       <TrendingUp className="w-3.5 h-3.5 text-primary" />
@@ -1028,11 +1029,11 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                       </div>
                     ))}
                   </div>
-                </div>
+                </GlowCard>
               )}
 
               {/* 5) Risks */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="3m-risks">
+              <GlowCard glow="red" glowPosition="80% 30%" className="p-4 space-y-3" data-testid="3m-risks">
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center">
                     <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
@@ -1059,7 +1060,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Шум упр.</span>
                   </div>
                 </div>
-              </div>
+              </GlowCard>
 
               {/* 6) Insight */}
               <InsightCard insights={threeMonthAnalytics.insights} title="Вывод за 3 месяца" />
@@ -1070,7 +1071,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
           {analyticsPeriod === "year" && yearAnalytics && (
             <div className="space-y-4">
               {/* 1) Year Summary */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-summary">
+              <GlowCard glow="green" glowPosition="80% 30%" className="p-4 space-y-3" data-testid="year-summary">
                 <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Итог года</h3>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-xl bg-primary/[0.06] border border-primary/15 p-3 text-center space-y-1">
@@ -1092,10 +1093,10 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Макс перерыв дн</span>
                   </div>
                 </div>
-              </div>
+              </GlowCard>
 
               {/* 2) Year Cycles - chart with metric switcher */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-cycles">
+              <GlowCard glow="blue" glowPosition="50% 50%" className="p-4 space-y-3" data-testid="year-cycles">
                 <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Циклы года</h3>
                 <div className="flex bg-white/[0.03] p-0.5 rounded-lg border border-white/5" data-testid="year-chart-switcher">
                   {([
@@ -1206,10 +1207,10 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     </div>
                   );
                 })()}
-              </div>
+              </GlowCard>
 
               {/* 3) System Stability */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-stability">
+              <GlowCard glow="purple" glowPosition="20% 80%" className="p-4 space-y-3" data-testid="year-stability">
                 <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Стабильность системы</h3>
                 <div className="grid grid-cols-3 gap-2">
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-center space-y-1">
@@ -1229,11 +1230,11 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Срывы</span>
                   </div>
                 </div>
-              </div>
+              </GlowCard>
 
               {/* 4) Exercise Results */}
               {(yearAnalytics.top3.length > 0 || yearAnalytics.bottom3.length > 0 || yearAnalytics.mostStable) && (
-                <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-exercises">
+                <GlowCard glow="orange" glowPosition="80% 50%" className="p-4 space-y-3" data-testid="year-exercises">
                   <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Результат года</h3>
                   {yearAnalytics.top3.length > 0 && (
                     <div className="space-y-1.5">
@@ -1272,11 +1273,11 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                       </div>
                     </div>
                   )}
-                </div>
+                </GlowCard>
               )}
 
               {/* 5) Obstacles */}
-              <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-3" data-testid="year-obstacles">
+              <GlowCard glow="red" glowPosition="20% 30%" className="p-4 space-y-3" data-testid="year-obstacles">
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center">
                     <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
@@ -1303,13 +1304,13 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                     <span className="text-[8px] text-muted-foreground uppercase tracking-widest block">Пропуски базы</span>
                   </div>
                 </div>
-              </div>
+              </GlowCard>
 
               {/* 6) Year Conclusion */}
               <InsightCard insights={yearAnalytics.insights} title="Вывод года" />
 
               {/* 7) Focus for next year */}
-              <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 space-y-2" data-testid="year-focus">
+              <GlowCard glow="emerald" glowPosition="50% 50%" className="p-4 space-y-2" data-testid="year-focus">
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
                     <Crosshair className="w-3.5 h-3.5 text-primary" />
@@ -1317,7 +1318,7 @@ function SportAnalytics({ workouts, exerciseHistory, getExerciseProgressByKey, o
                   <h3 className="text-xs font-display font-bold text-white uppercase tracking-wider">Фокус на следующий год</h3>
                 </div>
                 <p className="text-sm text-white leading-relaxed" data-testid="text-year-focus-advice">{yearAnalytics.focusAdvice}</p>
-              </div>
+              </GlowCard>
             </div>
           )}
         </>

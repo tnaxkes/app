@@ -2,7 +2,14 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/Layout";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { clsx } from "clsx";
+import { GlowCard } from "@/components/GlowCard";
 import { getTodayISO, getCheckin, saveCheckin } from "@/data/dataClient";
+
+const SECTION_GLOWS = [
+  "purple", "orange", "green", "blue", "emerald",
+  "red", "green", "blue", "purple", "orange",
+  "emerald", "gray", "blue"
+];
 
 const EMOTIONS = [
   { id: "joy", label: "Радость" },
@@ -783,14 +790,14 @@ export default function CheckIn() {
           {sections.map((section, idx) => {
             const isExpanded = expandedSections[idx] !== false;
             return (
-              <section key={idx} className="space-y-4">
+              <GlowCard key={idx} glow={SECTION_GLOWS[idx] || "gray"} glowPosition="90% 15%" className="p-4 space-y-4">
                 <SectionHeader title={section.title} idx={idx} isExpanded={isExpanded} />
                 {isExpanded && (
                   <div className="pl-1">
                     {section.content}
                   </div>
                 )}
-              </section>
+              </GlowCard>
             );
           })}
 
