@@ -1727,16 +1727,16 @@ export default function Sport() {
                 <div className="grid grid-cols-2 gap-4">
                   <input
                     type="number"
-                    value={newReps}
-                    onChange={(e) => setNewReps(e.target.value)}
-                    placeholder="Повторы"
+                    value={newWeight}
+                    onChange={(e) => setNewWeight(e.target.value)}
+                    placeholder="Вес (кг)"
                     className="input-minimal"
                   />
                   <input
                     type="number"
-                    value={newWeight}
-                    onChange={(e) => setNewWeight(e.target.value)}
-                    placeholder="Вес (кг)"
+                    value={newReps}
+                    onChange={(e) => setNewReps(e.target.value)}
+                    placeholder="Повторы"
                     className="input-minimal"
                   />
                 </div>
