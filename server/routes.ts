@@ -53,6 +53,16 @@ export async function registerRoutes(
     res.status(204).end();
   });
 
+  app.post("/api/register", async (req, res) => {
+    const schema = z.object({ email: z.string().email() });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Некорректный email" });
+    }
+    const userId = `u_${Date.now()}`;
+    res.json({ success: true, userId });
+  });
+
   // Summaries
   app.get(api.summaries.get.path, async (req, res) => {
     const date = req.params.date;

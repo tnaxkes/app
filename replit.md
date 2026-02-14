@@ -17,6 +17,16 @@ The application consists of three main sections:
 - Completed goals are hidden from Focus page but counted in Stats
 - Shared GoalData type defined in `client/src/types/goals.ts`
 
+### Guest Mode & Auth
+- Users can browse all tabs (Focus/Sport/CheckIn/Stats) without registration
+- Auth modal (email-only) appears only when user tries to save/modify data
+- AuthContext (`client/src/contexts/AuthContext.tsx`) provides `useAuth()` hook with `requireAuth(fn)` pattern
+- `requireAuth(fn)`: if authed, runs fn immediately; otherwise opens modal and runs fn after successful auth
+- Auth state stored in localStorage: `auth_email`, `auth_user_id`
+- API endpoint: POST `/api/register` with `{email}` body
+- Auth API module: `client/src/lib/authApi.ts`
+- Save buttons show small "Аккаунт" badge with Lock icon when not authenticated
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.

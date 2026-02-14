@@ -3,12 +3,13 @@ import { useState, useMemo } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, Target as TargetIcon, User, Flame, Brain, Activity, ChevronRight, Trash2 } from "lucide-react";
+import { Check, X, Plus, Target as TargetIcon, User, Flame, Brain, Activity, ChevronRight, Trash2, Lock } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO, getCheckin, loadCheckins, getDailyGoals, saveDailyGoals } from "@/data/dataClient";
 import { GlowCard } from "@/components/GlowCard";
+import { useAuth } from "@/contexts/AuthContext";
 
 import type { GoalData, DayGoals } from "@/types/goals";
 
@@ -144,6 +145,7 @@ function migrateOldGoals(stored: any): GoalData[] {
 export default function Focus() {
   const { tasks, createTask, toggleTask, deleteTask, clearCompleted } = useTasks();
   const { getLog, saveLog, getStreak } = useDailyLogs();
+  const { requireAuth, isAuthed } = useAuth();
   const [, navigate] = useLocation();
   const [input, setInput] = useState("");
 
@@ -193,14 +195,16 @@ export default function Focus() {
 
   const handleSaveNewGoal = () => {
     if (!editingGoalText.trim()) return;
-    const newGoal: GoalData = {
-      id: `g_${Date.now()}`,
-      text: editingGoalText.trim(),
-      progressPercent: 0,
-    };
-    persistGoals([...goals, newGoal]);
-    setIsAddingGoal(false);
-    setEditingGoalText("");
+    requireAuth(() => {
+      const newGoal: GoalData = {
+        id: `g_${Date.now()}`,
+        text: editingGoalText.trim(),
+        progressPercent: 0,
+      };
+      persistGoals([...goals, newGoal]);
+      setIsAddingGoal(false);
+      setEditingGoalText("");
+    });
   };
 
   const handleStartEditing = (goalId: string) => {
@@ -212,12 +216,14 @@ export default function Focus() {
 
   const handleSaveEditGoal = () => {
     if (!editingGoalId || !editingGoalText.trim()) return;
-    const updated = goals.map(g =>
-      g.id === editingGoalId ? { ...g, text: editingGoalText.trim() } : g
-    );
-    persistGoals(updated);
-    setEditingGoalId(null);
-    setEditingGoalText("");
+    requireAuth(() => {
+      const updated = goals.map(g =>
+        g.id === editingGoalId ? { ...g, text: editingGoalText.trim() } : g
+      );
+      persistGoals(updated);
+      setEditingGoalId(null);
+      setEditingGoalText("");
+    });
   };
 
   const handleDeleteGoal = (goalId: string) => {
@@ -236,17 +242,21 @@ export default function Focus() {
   };
 
   const handleAdjustProgress = (goalId: string, delta: number) => {
-    const updated = goals.map(g =>
-      g.id === goalId ? { ...g, progressPercent: clampProgress(g.progressPercent + delta) } : g
-    );
-    persistGoals(updated);
+    requireAuth(() => {
+      const updated = goals.map(g =>
+        g.id === goalId ? { ...g, progressPercent: clampProgress(g.progressPercent + delta) } : g
+      );
+      persistGoals(updated);
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (input.trim()) {
-      createTask({ title: input.trim(), completed: false });
-      setInput("");
+      requireAuth(() => {
+        createTask({ title: input.trim(), completed: false });
+        setInput("");
+      });
     }
   };
 

@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { Layout } from "@/components/Layout";
-import { ArrowLeft, Check, Target } from "lucide-react";
+import { ArrowLeft, Check, Target, Lock } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { clsx } from "clsx";
 import { getTodayISO, getDailyGoals, saveDailyGoals } from "@/data/dataClient";
+import { useAuth } from "@/contexts/AuthContext";
 import type { GoalData } from "@/types/goals";
 
 const PROGRESS_DELTAS = [-25, -10, 0, 10, 25] as const;
@@ -25,6 +26,7 @@ function progressColor(val: number): string {
 export default function GoalDetail() {
   const [, params] = useRoute("/goal/:id");
   const [, navigate] = useLocation();
+  const { requireAuth, isAuthed } = useAuth();
   const goalId = params?.id;
 
   const todayDate = getTodayISO();
@@ -57,21 +59,27 @@ export default function GoalDetail() {
 
   const handleAdjust = (delta: number) => {
     if (!goal) return;
-    const newProgress = Math.max(-100, Math.min(100, goal.progressPercent + delta));
-    saveGoal({ ...goal, progressPercent: newProgress });
+    requireAuth(() => {
+      const newProgress = Math.max(-100, Math.min(100, goal.progressPercent + delta));
+      saveGoal({ ...goal, progressPercent: newProgress });
+    });
   };
 
   const handleNotesChange = (value: string) => {
     setNotes(value);
     if (!goal) return;
-    saveGoal({ ...goal, notes: value });
+    requireAuth(() => {
+      saveGoal({ ...goal, notes: value });
+    });
   };
 
   const handleComplete = () => {
     if (!goal) return;
-    saveGoal({ ...goal, completed: true, notes });
-    setShowCompleteConfirm(false);
-    navigate("/");
+    requireAuth(() => {
+      saveGoal({ ...goal, completed: true, notes });
+      setShowCompleteConfirm(false);
+      navigate("/");
+    });
   };
 
   if (!goal) {
@@ -206,11 +214,16 @@ export default function GoalDetail() {
           {!goal.completed && (
             <button
               onClick={() => setShowCompleteConfirm(true)}
-              className="w-full py-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-lg font-bold flex items-center justify-center gap-2.5 transition-all"
+              className="w-full py-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-lg font-bold flex items-center justify-center gap-2.5 transition-all relative"
               data-testid="button-complete-goal"
             >
               <Check className="w-5 h-5" />
               Цель выполнена
+              {!isAuthed && (
+                <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
+                  <Lock className="w-2.5 h-2.5" /> Аккаунт
+                </span>
+              )}
             </button>
           )}
         </motion.div>

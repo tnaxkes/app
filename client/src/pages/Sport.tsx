@@ -5,11 +5,12 @@ import {
   Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp,
   ClipboardList, Save, Trophy, TrendingUp, ArrowUpRight, ArrowDownRight,
   Calendar, BarChart3, Flame, Target, Weight, Zap, AlertTriangle, Activity,
-  ShieldCheck, ShieldAlert, ShieldX, Crosshair,
+  ShieldCheck, ShieldAlert, ShieldX, Crosshair, Lock,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import { GlowCard } from "@/components/GlowCard";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ExerciseSet {
   reps: string;
@@ -1399,6 +1400,7 @@ function ComparisonMetric({ label, current, delta, unit }: { label: string; curr
 
 export default function Sport() {
   const { workouts, createWorkout, deleteWorkout, updateWorkout, getExerciseHistory, getExerciseProgressByKey } = useWorkouts();
+  const { requireAuth, isAuthed } = useAuth();
   const [activeTab, setActiveTab] = useState<"history" | "adding" | "analytics">("history");
   
   const [plan, setPlan] = useState("");
@@ -1446,19 +1448,21 @@ export default function Sport() {
 
   const handleSaveWorkout = () => {
     if (exercises.length > 0) {
-      const exerciseData = exercises.map(ex => ({
-        name: ex.name,
-        details: ex.sets.map(s => `${s.reps}x${s.weight}кг`).join(", ")
-      }));
+      requireAuth(() => {
+        const exerciseData = exercises.map(ex => ({
+          name: ex.name,
+          details: ex.sets.map(s => `${s.reps}x${s.weight}кг`).join(", ")
+        }));
 
-      if (editingWorkoutId) {
-        updateWorkout(editingWorkoutId, exerciseData, date);
-      } else {
-        createWorkout(exerciseData, date);
-      }
-      
-      resetAddingState();
-      setActiveTab("history");
+        if (editingWorkoutId) {
+          updateWorkout(editingWorkoutId, exerciseData, date);
+        } else {
+          createWorkout(exerciseData, date);
+        }
+        
+        resetAddingState();
+        setActiveTab("history");
+      });
     }
   };
 
@@ -1784,10 +1788,15 @@ export default function Sport() {
                 
                 <button
                   onClick={handleSaveWorkout}
-                  className="w-full btn-primary py-4 mt-6 flex items-center justify-center gap-2"
+                  className="w-full btn-primary py-4 mt-6 flex items-center justify-center gap-2 relative"
                 >
                   <Check className="w-5 h-5" />
                   {editingWorkoutId ? "Обновить тренировку" : "Сохранить тренировку"}
+                  {!isAuthed && (
+                    <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
+                      <Lock className="w-2.5 h-2.5" /> Аккаунт
+                    </span>
+                  )}
                 </button>
               </div>
             )}

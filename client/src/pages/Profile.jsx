@@ -9,9 +9,11 @@ import {
   Bell,
   MessageCircle,
   X,
+  Lock,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { GlowCard } from "@/components/GlowCard";
+import { useAuth } from "@/contexts/AuthContext";
 import { Link } from "wouter";
 
 function MenuItem({ icon: Icon, iconBg, iconColor, label, right, onClick, testId }) {
@@ -40,11 +42,14 @@ function ProfileEditModal({ onClose }) {
   const stored = localStorage.getItem("user_profile");
   const profile = stored ? JSON.parse(stored) : {};
   const [name, setName] = useState(profile.name || "");
+  const { requireAuth, isAuthed } = useAuth();
 
   const handleSave = () => {
-    const updated = { ...profile, name: name.trim() };
-    localStorage.setItem("user_profile", JSON.stringify(updated));
-    onClose();
+    requireAuth(() => {
+      const updated = { ...profile, name: name.trim() };
+      localStorage.setItem("user_profile", JSON.stringify(updated));
+      onClose();
+    });
   };
 
   return (
@@ -83,10 +88,15 @@ function ProfileEditModal({ onClose }) {
         <button
           onClick={handleSave}
           disabled={!name.trim()}
-          className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-40"
+          className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-40 relative"
           data-testid="button-save-profile"
         >
           Сохранить
+          {!isAuthed && (
+            <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
+              <Lock className="w-2.5 h-2.5" /> Аккаунт
+            </span>
+          )}
         </button>
       </motion.div>
     </motion.div>
