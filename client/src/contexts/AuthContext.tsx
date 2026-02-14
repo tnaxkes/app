@@ -1,7 +1,6 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { register as apiRegister } from "@/lib/authApi";
-import { AnimatePresence, motion } from "framer-motion";
-import { X, Mail, ArrowRight, Lock } from "lucide-react";
+import { clsx } from "clsx";
 
 interface AuthContextValue {
   isAuthed: boolean;
@@ -23,102 +22,75 @@ export function useAuth() {
 }
 
 function AuthModal() {
-  const { closeAuthModal, finishAuth } = useAuth();
+  const { isAuthOpen, closeAuthModal, finishAuth } = useAuth();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [err, setErr] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = email.trim().toLowerCase();
-    if (!trimmed) return;
+  if (!isAuthOpen) return null;
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmed)) {
-      setError("Введите корректный email");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
+  const onSubmit = async () => {
     try {
-      await finishAuth(trimmed);
-    } catch (err: any) {
-      setError(err?.message || "Ошибка регистрации");
+      setErr("");
+      setLoading(true);
+      await finishAuth(email);
+      setEmail("");
+    } catch (e: any) {
+      setErr(e?.message || "Ошибка");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-center justify-center p-6"
-      onClick={closeAuthModal}
-    >
-      <motion.div
-        initial={{ scale: 0.92, opacity: 0, y: 20 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.92, opacity: 0, y: 20 }}
-        transition={{ type: "spring", damping: 25, stiffness: 350 }}
-        onClick={(e: React.MouseEvent) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1a1a1e]/95 backdrop-blur-xl p-6 space-y-5 shadow-2xl"
-        data-testid="modal-auth"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-              <Lock className="w-5 h-5 text-primary" />
-            </div>
-            <h2 className="text-lg font-display font-bold text-white">Создать аккаунт</h2>
+    <div className="fixed inset-0 z-[999]">
+      <button
+        aria-label="close"
+        onClick={closeAuthModal}
+        className="absolute inset-0 bg-black/60"
+        data-testid="button-close-auth-overlay"
+      />
+      <div className="absolute left-1/2 top-1/2 w-[92%] max-w-[420px] -translate-x-1/2 -translate-y-1/2">
+        <div className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-xl p-5 shadow-2xl" data-testid="modal-auth">
+          <div className="text-white text-xl font-bold">Сохранить прогресс</div>
+          <div className="text-white/60 text-sm mt-1">
+            Аккаунт нужен, чтобы хранить данные и считать аналитику.
           </div>
-          <button
-            onClick={closeAuthModal}
-            className="p-1 text-muted-foreground"
-            data-testid="button-close-auth"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        <p className="text-sm text-muted-foreground">
-          Для сохранения данных нужен аккаунт. Введите email.
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="relative">
-            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <div className="mt-4 space-y-2">
             <input
-              autoFocus
-              type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@example.com"
-              className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-white text-base focus:outline-none focus:border-primary/50 transition-colors"
+              placeholder="Email"
+              className="w-full rounded-2xl bg-black/30 border border-white/10 px-4 py-3 text-white outline-none"
               data-testid="input-auth-email"
             />
+            {err && <div className="text-red-400 text-sm" data-testid="text-auth-error">{err}</div>}
           </div>
 
-          {error && (
-            <p className="text-red-400 text-xs" data-testid="text-auth-error">{error}</p>
-          )}
-
           <button
-            type="submit"
-            disabled={!email.trim() || loading}
-            className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-40 flex items-center justify-center gap-2"
+            onClick={onSubmit}
+            disabled={loading}
+            className={clsx(
+              "mt-4 w-full rounded-2xl py-3 font-bold",
+              "bg-emerald-400/90 text-black hover:bg-emerald-400 transition",
+              loading && "opacity-60"
+            )}
             data-testid="button-auth-submit"
           >
-            {loading ? "Подождите..." : (
-              <>Продолжить <ArrowRight className="w-4 h-4" /></>
-            )}
+            {loading ? "..." : "Продолжить"}
           </button>
-        </form>
-      </motion.div>
-    </motion.div>
+
+          <button
+            onClick={closeAuthModal}
+            className="mt-3 w-full text-white/60 text-sm hover:text-white"
+            data-testid="button-close-auth"
+          >
+            Позже
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -169,9 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={value}>
       {children}
-      <AnimatePresence>
-        {isAuthOpen && <AuthModal />}
-      </AnimatePresence>
+      <AuthModal />
     </AuthContext.Provider>
   );
 }
