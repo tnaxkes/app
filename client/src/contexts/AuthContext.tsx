@@ -1,25 +1,29 @@
-import { createContext, useContext, useState, useCallback, useRef } from "react";
-import { getStoredAuth, register as apiRegister } from "@/lib/authApi";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { register as apiRegister } from "@/lib/authApi";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Mail, ArrowRight, Lock } from "lucide-react";
 
 interface AuthContextValue {
   isAuthed: boolean;
-  email: string | null;
+  authEmail: string;
   openAuthModal: () => void;
+  closeAuthModal: () => void;
   requireAuth: (fn: () => void) => void;
+  finishAuth: (email: string) => Promise<void>;
   logout: () => void;
+  isAuthOpen: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function useAuth(): AuthContextValue {
+export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be inside AuthProvider");
   return ctx;
 }
 
-function AuthModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+function AuthModal() {
+  const { closeAuthModal, finishAuth } = useAuth();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -38,13 +42,12 @@ function AuthModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () 
     setLoading(true);
     setError("");
 
-    const result = await apiRegister(trimmed);
-    setLoading(false);
-
-    if (result.success) {
-      onSuccess();
-    } else {
-      setError(result.error || "Ошибка");
+    try {
+      await finishAuth(trimmed);
+    } catch (err: any) {
+      setError(err?.message || "Ошибка регистрации");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -54,7 +57,7 @@ function AuthModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () 
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-center justify-center p-6"
-      onClick={onClose}
+      onClick={closeAuthModal}
     >
       <motion.div
         initial={{ scale: 0.92, opacity: 0, y: 20 }}
@@ -73,7 +76,7 @@ function AuthModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () 
             <h2 className="text-lg font-display font-bold text-white">Создать аккаунт</h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={closeAuthModal}
             className="p-1 text-muted-foreground"
             data-testid="button-close-auth"
           >
@@ -120,57 +123,54 @@ function AuthModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () 
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [isAuthed, setIsAuthed] = useState(() => !!getStoredAuth());
-  const [email, setEmail] = useState<string | null>(() => getStoredAuth()?.email || null);
-  const [showModal, setShowModal] = useState(false);
-  const pendingAction = useRef<(() => void) | null>(null);
+  const [authEmail, setAuthEmail] = useState(() => localStorage.getItem("auth_email") || "");
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const pendingActionRef = useRef<(() => void) | null>(null);
 
-  const openAuthModal = useCallback(() => {
-    setShowModal(true);
-  }, []);
+  const isAuthed = !!authEmail;
 
-  const requireAuth = useCallback((fn: () => void) => {
-    if (isAuthed) {
-      fn();
-      return;
-    }
-    pendingAction.current = fn;
-    setShowModal(true);
-  }, [isAuthed]);
+  const openAuthModal = () => setIsAuthOpen(true);
+  const closeAuthModal = () => {
+    setIsAuthOpen(false);
+    pendingActionRef.current = null;
+  };
 
-  const handleSuccess = useCallback(() => {
-    const stored = getStoredAuth();
-    setIsAuthed(true);
-    setEmail(stored?.email || null);
-    setShowModal(false);
+  const requireAuth = (fn: () => void) => {
+    if (isAuthed) return fn();
+    pendingActionRef.current = fn;
+    openAuthModal();
+  };
 
-    if (pendingAction.current) {
-      const action = pendingAction.current;
-      pendingAction.current = null;
-      setTimeout(action, 0);
-    }
-  }, []);
+  const finishAuth = async (email: string) => {
+    const clean = (email || "").trim().toLowerCase();
+    if (!clean) throw new Error("Введите email");
 
-  const logout = useCallback(() => {
+    await apiRegister(clean);
+
+    localStorage.setItem("auth_email", clean);
+    setAuthEmail(clean);
+    setIsAuthOpen(false);
+
+    const act = pendingActionRef.current;
+    pendingActionRef.current = null;
+    act?.();
+  };
+
+  const logout = () => {
     localStorage.removeItem("auth_email");
-    localStorage.removeItem("auth_user_id");
-    setIsAuthed(false);
-    setEmail(null);
-  }, []);
+    setAuthEmail("");
+  };
+
+  const value = useMemo(
+    () => ({ isAuthed, authEmail, openAuthModal, closeAuthModal, requireAuth, finishAuth, logout, isAuthOpen }),
+    [isAuthed, authEmail, isAuthOpen]
+  );
 
   return (
-    <AuthContext.Provider value={{ isAuthed, email, openAuthModal, requireAuth, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
       <AnimatePresence>
-        {showModal && (
-          <AuthModal
-            onClose={() => {
-              setShowModal(false);
-              pendingAction.current = null;
-            }}
-            onSuccess={handleSuccess}
-          />
-        )}
+        {isAuthOpen && <AuthModal />}
       </AnimatePresence>
     </AuthContext.Provider>
   );
