@@ -1,3 +1,4 @@
+const API_BASE = "https://long-snow-a347.izhgrish.workers.dev";
 const AUTH_EMAIL_KEY = "auth_email";
 const AUTH_USER_ID_KEY = "auth_user_id";
 
@@ -15,18 +16,18 @@ export function clearStoredAuth() {
 
 export async function register(email: string): Promise<{ success: boolean; userId?: string; error?: string }> {
   try {
-    const res = await fetch("/api/register", {
+    const res = await fetch(`${API_BASE}/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
     });
 
+    const data = await res.json().catch(() => ({}));
+
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
       return { success: false, error: data.error || "Ошибка регистрации" };
     }
 
-    const data = await res.json();
     localStorage.setItem(AUTH_EMAIL_KEY, email);
     if (data.userId) {
       localStorage.setItem(AUTH_USER_ID_KEY, data.userId);
