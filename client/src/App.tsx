@@ -10,6 +10,7 @@ import Stats from "@/pages/Stats";
 import CheckIn from "@/pages/CheckIn";
 import GoalDetail from "@/pages/GoalDetail";
 import { AuthProvider } from "@/contexts/AuthContext";
+import AuthModal from "@/components/AuthModal";
 
 function Router() {
   const [location] = useLocation();
@@ -34,6 +35,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <AuthModal />
         <Toaster />
         <Router />
       </AuthProvider>
