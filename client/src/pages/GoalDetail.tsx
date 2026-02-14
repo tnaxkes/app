@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { Layout } from "@/components/Layout";
-import { ArrowLeft, Check, Target, Lock } from "lucide-react";
+import { ArrowLeft, Check, Target } from "lucide-react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { clsx } from "clsx";
@@ -214,16 +214,12 @@ export default function GoalDetail() {
           {!goal.completed && (
             <button
               onClick={() => setShowCompleteConfirm(true)}
-              className="w-full py-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-lg font-bold flex items-center justify-center gap-2.5 transition-all relative"
+              className="w-full py-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-lg font-bold flex items-center justify-center gap-2.5 transition-all"
               data-testid="button-complete-goal"
             >
               <Check className="w-5 h-5" />
               Цель выполнена
-              {!isAuthed && (
-                <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
-                  <Lock className="w-2.5 h-2.5" /> Аккаунт
-                </span>
-              )}
+              {!isAuthed && <span className="ml-2 text-[10px] text-white/50">Нужен аккаунт</span>}
             </button>
           )}
         </motion.div>

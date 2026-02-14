@@ -3,7 +3,7 @@ import { useState, useMemo } from "react";
 import { useTasks } from "@/hooks/use-tasks";
 import { useDailyLogs } from "@/hooks/use-daily-logs";
 import { Layout } from "@/components/Layout";
-import { Check, X, Plus, Target as TargetIcon, User, Flame, Brain, Activity, ChevronRight, Trash2, Lock } from "lucide-react";
+import { Check, X, Plus, Target as TargetIcon, User, Flame, Brain, Activity, ChevronRight, Trash2 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";

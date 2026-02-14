@@ -9,7 +9,6 @@ import {
   Bell,
   MessageCircle,
   X,
-  Lock,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { GlowCard } from "@/components/GlowCard";
@@ -88,15 +87,11 @@ function ProfileEditModal({ onClose }) {
         <button
           onClick={handleSave}
           disabled={!name.trim()}
-          className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-40 relative"
+          className="w-full py-3 rounded-xl bg-primary text-primary-foreground text-sm font-bold transition-all disabled:opacity-40"
           data-testid="button-save-profile"
         >
           Сохранить
-          {!isAuthed && (
-            <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
-              <Lock className="w-2.5 h-2.5" /> Аккаунт
-            </span>
-          )}
+          {!isAuthed && <span className="ml-2 text-[10px] text-white/50">Нужен аккаунт</span>}
         </button>
       </motion.div>
     </motion.div>

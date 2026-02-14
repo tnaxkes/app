@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Layout } from "@/components/Layout";
-import { Check, ChevronDown, ChevronUp, Lock } from "lucide-react";
+import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { clsx } from "clsx";
 import { GlowCard } from "@/components/GlowCard";
 import { useAuth } from "@/contexts/AuthContext";
@@ -808,7 +808,7 @@ export default function CheckIn() {
 
           <button
             onClick={handleSave}
-            className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-8 transition-all relative"
+            className="w-full btn-primary py-4 text-xl flex items-center justify-center gap-2 mt-8 transition-all"
             data-testid="button-save-checkin"
           >
             {saved ? (
@@ -818,11 +818,7 @@ export default function CheckIn() {
             ) : (
               "Сохранить"
             )}
-            {!isAuthed && (
-              <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
-                <Lock className="w-2.5 h-2.5" /> Аккаунт
-              </span>
-            )}
+            {!isAuthed && <span className="ml-2 text-[10px] text-white/50">Нужен аккаунт</span>}
           </button>
         </div>
       </div>

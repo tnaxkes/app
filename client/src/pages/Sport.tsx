@@ -5,7 +5,7 @@ import {
   Plus, Dumbbell, X, Check, Trash2, Edit2, ChevronDown, ChevronUp,
   ClipboardList, Save, Trophy, TrendingUp, ArrowUpRight, ArrowDownRight,
   Calendar, BarChart3, Flame, Target, Weight, Zap, AlertTriangle, Activity,
-  ShieldCheck, ShieldAlert, ShieldX, Crosshair, Lock,
+  ShieldCheck, ShieldAlert, ShieldX, Crosshair,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
@@ -1788,15 +1788,11 @@ export default function Sport() {
                 
                 <button
                   onClick={handleSaveWorkout}
-                  className="w-full btn-primary py-4 mt-6 flex items-center justify-center gap-2 relative"
+                  className="w-full btn-primary py-4 mt-6 flex items-center justify-center gap-2"
                 >
                   <Check className="w-5 h-5" />
                   {editingWorkoutId ? "Обновить тренировку" : "Сохранить тренировку"}
-                  {!isAuthed && (
-                    <span className="absolute -top-2 -right-2 bg-white/10 backdrop-blur-sm text-[9px] text-white/60 px-2 py-0.5 rounded-full flex items-center gap-1 border border-white/10">
-                      <Lock className="w-2.5 h-2.5" /> Аккаунт
-                    </span>
-                  )}
+                  {!isAuthed && <span className="ml-2 text-[10px] text-white/50">Нужен аккаунт</span>}
                 </button>
               </div>
             )}
